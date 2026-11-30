@@ -65,6 +65,8 @@ export default function TaskItem({
   
   // 백로그인지 확인 (onMoveToToday가 있으면 백로그)
   const isBacklog = !!onMoveToToday
+  // 백로그에서는 일상 카테고리로/에서 자유롭게 변경 가능 (오늘 할 일에서는 일상 항목 잠금 유지)
+  const canEditCategory = isBacklog || task.category !== SYSTEM_CATEGORY_DAILY
 
   useEffect(() => {
     const loadEmoji = async () => {
@@ -415,7 +417,7 @@ export default function TaskItem({
       </button>
 
       {/* 카테고리 이모지 */}
-      {task.category === SYSTEM_CATEGORY_DAILY ? (
+      {!canEditCategory ? (
         <span
           className="flex-shrink-0 text-3xl"
           title="일상 카테고리는 변경할 수 없습니다"
@@ -605,6 +607,7 @@ export default function TaskItem({
           <CategorySelector
             selectedCategory={task.category}
             onChange={handleCategoryChange}
+            allowDailyCategory={isBacklog}
           />
         </div>
       )}
