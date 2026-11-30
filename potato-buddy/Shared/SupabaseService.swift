@@ -1628,7 +1628,79 @@ final class SupabaseService {
         try checkResponse(data, response)
     }
 
-    // MARK: - 여행 앨범 (보기 전용)
+    // MARK: - 여행 앨범
+
+    /// 여행 앨범 만들기 (웹 createTravelAlbum과 동일)
+    /// - Parameters:
+    ///   - startDate: yyyy-MM-dd
+    ///   - endDate: yyyy-MM-dd
+    func createTravelAlbum(
+        title: String,
+        countryCode: String?,
+        tripId: String? = nil,
+        startDate: String?,
+        endDate: String?
+    ) async throws -> TravelAlbum {
+        let (userId, token) = await authInfo()
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty else {
+            throw NSError(domain: "SupabaseService", code: 400, userInfo: [NSLocalizedDescriptionKey: "앨범 제목을 입력해주세요."])
+        }
+        if let startDate, let endDate, endDate < startDate {
+            throw NSError(domain: "SupabaseService", code: 400, userInfo: [NSLocalizedDescriptionKey: "여행 종료일은 시작일 이후여야 합니다."])
+        }
+
+        let url = URL(string: "\(Config.supabaseURL)/rest/v1/travel_albums")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        headers(token: token).forEach { request.addValue($1, forHTTPHeaderField: $0) }
+        request.addValue("return=representation", forHTTPHeaderField: "Prefer")
+
+        let code = countryCode?.trimmingCharacters(in: .whitespaces).uppercased() ?? ""
+        let body: [String: Any] = [
+            "user_id": userId,
+            "title": trimmedTitle,
+            "country_code": code.isEmpty ? NSNull() : code,
+            "trip_id": tripId ?? NSNull(),
+            "start_date": startDate ?? NSNull(),
+            "end_date": endDate ?? NSNull(),
+            "updated_at": ISO8601DateFormatter().string(from: Date()),
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await fetch(request)
+        // 같은 일정으로 만든 앨범이 이미 있으면 (trip_id 유니크 제약) 409
+        if let http = response as? HTTPURLResponse, http.statusCode == 409 {
+            throw NSError(domain: "SupabaseService", code: 409, userInfo: [NSLocalizedDescriptionKey: "이미 이 여행 일정으로 만든 앨범이 있습니다."])
+        }
+        try checkResponse(data, response)
+        let items = try JSONDecoder().decode([TravelAlbum].self, from: data)
+        guard let item = items.first else { throw URLError(.badServerResponse) }
+        return item
+    }
+
+    /// 여행 일정에서 앨범 만들기: 일정 정보로 앨범을 만들고, 일정에 묶여 있던 예전 사진을 새 앨범으로 옮김
+    func createTravelAlbumFromTrip(_ trip: AbroadTrip) async throws -> TravelAlbum {
+        let album = try await createTravelAlbum(
+            title: trip.title,
+            countryCode: trip.countryCode,
+            tripId: trip.id,
+            startDate: TravelAlbum.localDateKey(from: trip.departureAt),
+            endDate: TravelAlbum.localDateKey(from: trip.returnAt)
+        )
+
+        // 사진 이동은 실패해도 앨범 생성은 성공으로 처리 (웹과 동일)
+        let (userId, token) = await authInfo()
+        let url = URL(string: "\(Config.supabaseURL)/rest/v1/travel_abroad_album_photos?trip_id=eq.\(trip.id)&user_id=eq.\(userId)")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        headers(token: token).forEach { request.addValue($1, forHTTPHeaderField: $0) }
+        request.addValue("return=minimal", forHTTPHeaderField: "Prefer")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["album_id": album.id])
+        _ = try? await fetch(request)
+
+        return album
+    }
 
     /// 여행 앨범 목록 (최근 생성 순)
     func fetchTravelAlbums() async throws -> [TravelAlbum] {

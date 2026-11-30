@@ -279,7 +279,24 @@ struct TravelAlbum: Codable, Identifiable, Hashable {
     /// 국가 이름 (국가가 없으면 nil)
     var countryName: String? {
         guard let code = countryCode, !code.isEmpty else { return nil }
-        return TravelAbroadCountry.name(for: code)
+        return TravelAlbumCountry.name(for: code)
+    }
+
+    /// 출국·귀국 시각(ISO)을 기기 시간대 기준 yyyy-MM-dd로 (웹 toDateKey와 동일)
+    static func localDateKey(from isoOrDate: String) -> String {
+        if isoOrDate.count == 10 { return isoOrDate }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        var date = parser.date(from: isoOrDate)
+        if date == nil {
+            parser.formatOptions = [.withInternetDateTime]
+            date = parser.date(from: isoOrDate)
+        }
+        guard let date else { return TravelItineraryTime.dateKey(from: isoOrDate) }
+        let out = DateFormatter()
+        out.locale = Locale(identifier: "en_US_POSIX")
+        out.dateFormat = "yyyy-MM-dd"
+        return out.string(from: date)
     }
 
     /// "2026.10.01 – 2026.10.05" 형식 기간 (웹 formatTravelPeriod와 동일)
@@ -295,6 +312,37 @@ struct TravelAlbum: Codable, Identifiable, Hashable {
         let end = format(endDate)
         if !start.isEmpty && !end.isEmpty { return "\(start) – \(end)" }
         return start.isEmpty ? end : start
+    }
+}
+
+/// 여행 앨범 국가 목록 (대한민국 포함 전체 국가, 웹 getTravelAlbumCountryOptions와 동일)
+enum TravelAlbumCountry {
+    /// 기본 국가 (웹 DEFAULT_TRAVEL_ALBUM_COUNTRY_CODE)
+    static let defaultCode = "KR"
+
+    private static let koreanLocale = Locale(identifier: "ko_KR")
+
+    /// 대한민국을 맨 앞에, 나머지는 한국어 이름순
+    static let options: [TravelAbroadCountry] = {
+        // 숫자 지역 코드(001 등)와 가상 지역(QO 오세아니아 외곽)은 제외
+        let codes = Locale.Region.isoRegions
+            .map(\.identifier)
+            .filter { $0.count == 2 && $0.allSatisfy(\.isLetter) && $0 != "QO" }
+        let all = codes.compactMap { code -> TravelAbroadCountry? in
+            guard let name = koreanLocale.localizedString(forRegionCode: code) else { return nil }
+            return TravelAbroadCountry(code: code, name: name)
+        }
+        let sorted = all
+            .filter { $0.code != defaultCode }
+            .sorted { $0.name.compare($1.name, locale: koreanLocale) == .orderedAscending }
+        let first = all.first { $0.code == defaultCode }
+        return (first.map { [$0] } ?? []) + sorted
+    }()
+
+    static func name(for code: String) -> String {
+        let upper = code.uppercased()
+        if let name = TravelAbroadCountry.options.first(where: { $0.code == upper })?.name { return name }
+        return koreanLocale.localizedString(forRegionCode: upper) ?? upper
     }
 }
 

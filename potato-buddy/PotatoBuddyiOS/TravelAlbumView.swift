@@ -8,13 +8,21 @@ private enum TravelAlbumLayout {
     static let maxPhotos = 12
 }
 
-/// 여행 앨범 목록 (보기 전용 — 앨범 만들기·사진 올리기는 웹에서)
+/// 여행 앨범 목록 (앨범 추가 가능 — 사진 올리기는 웹에서)
 struct TravelAlbumView: View {
     @State private var albums: [TravelAlbum] = []
+    @State private var trips: [AbroadTrip] = []
     @State private var photosByKey: [String: [TravelAlbumPhoto]] = [:]
     @State private var isLoading = false
     @State private var errorMessage = ""
     @State private var selectedAlbum: TravelAlbum?
+    @State private var showCreate = false
+
+    /// 아직 앨범을 만들지 않은 여행 일정
+    private var availableTrips: [AbroadTrip] {
+        let linked = Set(albums.compactMap(\.tripId))
+        return trips.filter { !linked.contains($0.id) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -29,9 +37,15 @@ struct TravelAlbumView: View {
                         Text("아직 앨범이 없어요")
                             .font(.title3)
                             .foregroundColor(.secondary)
-                        Text("앨범 만들기와 사진 올리기는 웹에서 할 수 있어요")
+                        Text("여행 일정에서 가져오거나, 새 앨범을 만들어 보세요")
                             .font(.footnote)
                             .foregroundColor(.secondary)
+                        Button("+ 첫 앨범 추가") {
+                            showCreate = true
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.pink)
+                        .padding(.top, 4)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -54,7 +68,28 @@ struct TravelAlbumView: View {
             .padding(.top, TravelAlbumLayout.contentTopSpacing)
             .navigationTitle("여행 앨범")
             .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        showCreate = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .foregroundColor(.pink)
+                    }
+                    .accessibilityLabel("앨범 추가")
+                }
+            }
             .refreshable { await loadAlbums() }
+            .sheet(isPresented: $showCreate) {
+                TravelAlbumCreateView(availableTrips: availableTrips) { album in
+                    showCreate = false
+                    Task {
+                        await loadAlbums()
+                        // 새 앨범으로 바로 이동 (목록에서 기간이 채워진 값을 우선 사용)
+                        selectedAlbum = albums.first(where: { $0.id == album.id }) ?? album
+                    }
+                }
+            }
             .navigationDestination(item: $selectedAlbum) { album in
                 TravelAlbumDetailView(album: album, photos: photos(for: album))
             }
@@ -100,10 +135,11 @@ struct TravelAlbumView: View {
                 guard album.startDate == nil || album.endDate == nil,
                       let trip = trips.first(where: { $0.id == album.tripId }) else { return album }
                 var filled = album
-                filled.startDate = album.startDate ?? String(trip.departureAt.prefix(10))
-                filled.endDate = album.endDate ?? String(trip.returnAt.prefix(10))
+                filled.startDate = album.startDate ?? TravelAlbum.localDateKey(from: trip.departureAt)
+                filled.endDate = album.endDate ?? TravelAlbum.localDateKey(from: trip.returnAt)
                 return filled
             }
+            self.trips = trips
             photosByKey = grouped
         } catch {
             if !error.isCancellation { errorMessage = error.localizedDescription }

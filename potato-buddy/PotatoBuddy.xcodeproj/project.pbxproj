@@ -31,6 +31,7 @@
 		1AF7B2D42BFD0AA855D17B46 /* StudyTimerLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7086830EF986D4473C9B24B3 /* StudyTimerLiveActivityAttributes.swift */; };
 		1AFDEA8299A4A0CA294CB69D /* MenstrualItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57E22CB2A26C939DAFA03960 /* MenstrualItem.swift */; };
 		1B20A10E1FD42DE2DAD38071 /* Config.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68FFB9D50D2473DC4EA80FC2 /* Config.swift */; };
+		1D1189BE62A24EFF42FE4936 /* TravelAlbumCreateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA1995456899BAFA17762031 /* TravelAlbumCreateView.swift */; };
 		1DCDF7FD4411937AE13138F7 /* TravelItineraryDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57C79908BA24A75EEB51BD6D /* TravelItineraryDetailView.swift */; };
 		1EC1538578F8D7E1B30BEAD4 /* Hakgyoansim_BoardmarkerR.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 903E5119025918F662AD1CB1 /* Hakgyoansim_BoardmarkerR.ttf */; };
 		1ED6C9243B38939DA4EB7857 /* WatchAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12C02656BDBAF5A551105B8A /* WatchAPIClient.swift */; };
@@ -452,6 +453,7 @@
 		E71472EE86304CA2D6A5CBB3 /* ProjectRecordFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectRecordFormView.swift; sourceTree = "<group>"; };
 		E76BAE6BA7F2164994BC3D11 /* PotatoBuddyWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PotatoBuddyWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E7916200BAF477DE717FF740 /* HabitTrackerFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HabitTrackerFormView.swift; sourceTree = "<group>"; };
+		EA1995456899BAFA17762031 /* TravelAlbumCreateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelAlbumCreateView.swift; sourceTree = "<group>"; };
 		ED06C2C63CFB3602A5DD0E8E /* WatchHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchHomeView.swift; sourceTree = "<group>"; };
 		EDF2BF6C21FE205E5DE55CBD /* ReadingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingView.swift; sourceTree = "<group>"; };
 		EF2A2BFD80385E3AF3C284FD /* StepCounterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StepCounterView.swift; sourceTree = "<group>"; };
@@ -660,6 +662,7 @@
 				A39F8EA4F2D73DF0A5CDC097 /* ToeicDayChallengeGridView.swift */,
 				0DFAFDD1DF4B7C785A8DEDD0 /* ToeicVocabView.swift */,
 				439537DF9ABB255DAA32B99B /* ToeicVocabViewModel.swift */,
+				EA1995456899BAFA17762031 /* TravelAlbumCreateView.swift */,
 				3BC8F0810B0B33A60A055C78 /* TravelAlbumImageComposer.swift */,
 				BBC84881D69FB51115627B2B /* TravelAlbumMedia.swift */,
 				69F2F049E72E1FA8468360AD /* TravelAlbumShareView.swift */,
@@ -1201,6 +1204,7 @@
 				6D8CC351F2E0987C6866ABF7 /* ToeicVocabView.swift in Sources */,
 				8C1CB6A82254FA843A19C2BE /* ToeicVocabViewModel.swift in Sources */,
 				B2355B02ED5E4EFCA3497E19 /* TravelAbroadModels.swift in Sources */,
+				1D1189BE62A24EFF42FE4936 /* TravelAlbumCreateView.swift in Sources */,
 				4C7203A8484AC8728B175ACE /* TravelAlbumImageComposer.swift in Sources */,
 				9D50EF35693F3439A4EBE1CA /* TravelAlbumMedia.swift in Sources */,
 				E9F19378E501F905086E6675 /* TravelAlbumShareView.swift in Sources */,
