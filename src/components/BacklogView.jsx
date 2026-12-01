@@ -24,6 +24,39 @@ export default function BacklogView() {
   const [completingTaskIds, setCompletingTaskIds] = useState(() => new Set())
   /** 백로그 점검 모달 열림 여부 (점검은 모달 안 버튼을 눌러야만 실행) */
   const [isHealthCheckOpen, setIsHealthCheckOpen] = useState(false)
+  /** 상단 고정 헤더(공지 배너/모바일 헤더) 높이 — 입력 폼을 그 바로 아래에 고정하기 위함 */
+  const [stickyHeaderOffset, setStickyHeaderOffset] = useState(0)
+  /** 맨 위로 버튼 표시 여부 */
+  const [showScrollTop, setShowScrollTop] = useState(false)
+
+  /**
+   * App 의 sticky 헤더 높이 추적 (공지 유무·화면 크기에 따라 달라짐)
+   * 헤더들은 모두 top-0 에 겹쳐 붙으므로 합이 아닌 최댓값을 사용
+   */
+  useEffect(() => {
+    const headers = Array.from(document.querySelectorAll('[data-sticky-header]'))
+    const measure = () => {
+      const maxHeight = headers.reduce(
+        (max, el) => Math.max(max, el.getBoundingClientRect().height),
+        0,
+      )
+      setStickyHeaderOffset(maxHeight)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    headers.forEach((el) => observer.observe(el))
+    return () => observer.disconnect()
+  }, [])
+
+  /**
+   * 일정 이상 스크롤하면 맨 위로 버튼 표시
+   */
+  useEffect(() => {
+    const handleScroll = () => setShowScrollTop(window.scrollY > 400)
+    handleScroll()
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    return () => window.removeEventListener('scroll', handleScroll)
+  }, [])
 
   /**
    * 기본 카테고리 로드 (비동기로 처리하여 UI 블로킹 방지)
@@ -186,8 +219,12 @@ export default function BacklogView() {
         onCategorySelect={setSelectedCategory}
       />
 
-      {/* 할 일 추가 폼 */}
-      <form onSubmit={handleAddTask} className="mb-6">
+      {/* 할 일 추가 폼 (스크롤해도 상단 헤더 아래에 고정) */}
+      <form
+        onSubmit={handleAddTask}
+        className="sticky z-20 mb-6 -mx-2 px-2 py-2 rounded-xl bg-white/90 backdrop-blur-sm"
+        style={{ top: stickyHeaderOffset }}
+      >
         <div className="flex gap-2 items-center">
           <CategorySelector
             selectedCategory={selectedCategory}
@@ -263,6 +300,19 @@ export default function BacklogView() {
             )}
           </div>
         </div>
+      )}
+
+      {/* 맨 위로 버튼 (AI 비서 버튼 왼쪽) */}
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="fixed bottom-6 right-24 z-40 w-14 h-14 rounded-full bg-white border-2 border-green-300 text-green-600 shadow-lg hover:bg-green-50 transition-colors flex items-center justify-center text-2xl font-bold"
+          title="맨 위로"
+          aria-label="맨 위로"
+        >
+          ↑
+        </button>
       )}
     </div>
   )

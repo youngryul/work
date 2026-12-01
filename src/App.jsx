@@ -535,6 +535,7 @@ function AppContent() {
       <div className={`min-h-screen transition-all duration-300 ${sidebarCollapsed ? 'md:ml-14' : 'md:ml-52'}`}>
         {/* 모바일 헤더 (햄버거 메뉴) */}
         <header
+          data-sticky-header
           className={`md:hidden sticky top-0 z-50 ${
             appTheme === APP_THEMES.EXCEL
               ? 'bg-[#217346] text-white shadow-sm'
@@ -562,7 +563,7 @@ function AppContent() {
         )}
 
         {/* 공지사항 + 젤리 (데스크톱) */}
-        <div className="sticky top-0 z-30">
+        <div data-sticky-header className="sticky top-0 z-30">
           <AnnouncementBanner />
           <div className="hidden md:flex justify-end px-4 py-2">
             {showJellyTokenBalanceBar ? jellyTokenBalanceBar : <JellyBalanceBadge inline />}
