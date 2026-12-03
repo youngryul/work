@@ -870,3 +870,18 @@ export const backlogHealthChecks = pgTable('backlog_health_checks', {
   summary: text('summary').notNull().default(''),
   bottleneckTaskIds: uuid('bottleneck_task_ids').array().notNull().default([]),
 })
+
+/**
+ * posili_mate_reports — 포실이 메이트 매일 브리핑·월요일 주간 리뷰 기록
+ * UNIQUE (user_id, report_type, period_key), RLS 정책은 supabase-posili-mate-reports.sql 참고
+ */
+export const posiliMateReports = pgTable('posili_mate_reports', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull(),
+  reportType: text('report_type').notNull(), // 'daily' | 'weekly'
+  periodKey: text('period_key').notNull(), // 'YYYY-MM-DD'
+  stats: jsonb('stats').notNull().default({}),
+  aiComment: jsonb('ai_comment'),
+  seenAt: timestamp('seen_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+})

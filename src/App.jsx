@@ -66,6 +66,12 @@ import ExcelThemeHeader from './components/ExcelThemeHeader.jsx'
 import AdSenseBanner from './components/AdSenseBanner.jsx'
 import MonthlyStatsPopupModal from './components/MonthlyStatsPopupModal.jsx'
 import YearEndReviewModal from './components/YearEndReviewModal.jsx'
+import PosiliMateModal from './components/posili/PosiliMateModal.jsx'
+import {
+  getPendingPosiliMateReport,
+  markPosiliMateReportSeen,
+  buildPosiliMatePreview,
+} from './services/posiliMateService.js'
 import {
   getYearEndReviewTargetYear,
   getYearEndReviewSeenKey,
@@ -282,6 +288,10 @@ function AppContent() {
     totalCompletedTasks: 0,
   })
 
+  // 포실이 메이트 팝업 (월요일 = 주간 리뷰, 그 외 = 매일 브리핑)
+  // markSeenOnClose: 콘솔 미리보기일 때는 봤음 기록을 남기지 않음
+  const [posiliMate, setPosiliMate] = useState({ report: null, markSeenOnClose: false })
+
   // 알림 상태 관리
   const {
     weeklySummaryReminder,
@@ -479,6 +489,33 @@ function AppContent() {
     return () => {
       cancelled = true
       delete window.showTestMonthlyStatsPopup
+    }
+  }, [user?.id, loading])
+
+  // 포실이 메이트: 하루 첫 접속 때 매일 브리핑(월요일은 주간 리뷰)을 한 번 표시
+  useEffect(() => {
+    if (!user?.id || loading) return
+
+    let cancelled = false
+    ;(async () => {
+      try {
+        const report = await getPendingPosiliMateReport()
+        if (!cancelled && report) setPosiliMate({ report, markSeenOnClose: true })
+      } catch (error) {
+        console.error('포실이 메이트 확인 오류:', error)
+      }
+    })()
+
+    // 미리보기: 콘솔에서 window.showTestPosiliMate('daily' | 'weekly') 호출 (봤음 기록은 남기지 않음)
+    window.showTestPosiliMate = async (type = 'daily') => {
+      const report = await buildPosiliMatePreview(type)
+      if (report) setPosiliMate({ report, markSeenOnClose: false })
+      return report
+    }
+
+    return () => {
+      cancelled = true
+      delete window.showTestPosiliMate
     }
   }, [user?.id, loading])
 
@@ -703,6 +740,26 @@ function AppContent() {
           }
         }}
       />
+
+      {/* 포실이 메이트 (매일 브리핑 · 월요일 주간 리뷰) — 연말정산·월간 통계 팝업이 닫힌 뒤에 차례로 표시 */}
+      {posiliMate.report && (
+        <PosiliMateModal
+          key={`${posiliMate.report.type}-${posiliMate.report.periodKey}`}
+          report={posiliMate.report}
+          isOpen={!monthlyStatsPopup.isOpen && !yearEndReview.isOpen}
+          onNavigate={setCurrentView}
+          onClose={async (latestReport) => {
+            const { markSeenOnClose } = posiliMate
+            setPosiliMate({ report: null, markSeenOnClose: false })
+            if (!markSeenOnClose) return
+            try {
+              await markPosiliMateReportSeen(latestReport)
+            } catch (error) {
+              console.error('포실이 메이트 기록 실패:', error)
+            }
+          }}
+        />
+      )}
 
       {/* 알림 센터 (모든 페이지에서 표시) */}
       {canUseNotifications && (
