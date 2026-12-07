@@ -289,7 +289,7 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
           <p className="text-sm font-medium text-gray-800 truncate min-w-0 flex-1">{note?.title || '제목 없음'}</p>
           <button
             onClick={toggleSidePanel}
-            className={`hidden lg:block text-xs rounded-full px-3 py-1 border shrink-0 ${sidePanelOn ? 'border-indigo-200 text-indigo-600 bg-indigo-50' : 'border-gray-200 text-gray-500'}`}
+            className={`hidden md:block text-xs rounded-full px-3 py-1 border shrink-0 ${sidePanelOn ? 'border-indigo-200 text-indigo-600 bg-indigo-50' : 'border-gray-200 text-gray-500'}`}
           >
             ✍️ 필기 패널
           </button>
@@ -324,7 +324,7 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
             </span>
             <span className="text-gray-400">{formatSeenAt(note.ipad_read_at)}</span>
             {note.notebook_id && (
-              <button onClick={() => goToSidePage(note.ipad_page)} className="hidden lg:inline text-amber-600 hover:underline">
+              <button onClick={() => goToSidePage(note.ipad_page)} className="hidden md:inline text-amber-600 hover:underline">
                 그 쪽 보기
               </button>
             )}
@@ -376,7 +376,7 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
 
       {error && <p className="text-sm text-red-500 mt-3">{error}</p>}
 
-      <div className={sidePanelOn ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6' : ''}>
+      <div className={sidePanelOn ? 'md:grid md:grid-cols-[minmax(0,1fr)_320px] lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_460px] md:gap-5' : ''}>
       <div className="min-w-0">
       {/* 본문이 아직 없을 때 */}
       {paragraphs.length === 0 ? (
@@ -471,7 +471,7 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
 
       {/* 옆 패널: 지금 쪽의 iPad 필기 · PDF (넓은 화면에서만) */}
       {sidePanelOn && (
-        <aside className="hidden lg:block">
+        <aside className="hidden md:block">
           <div className="sticky top-32 mt-6">
             <PaperSidePanel
               notebookId={note?.notebook_id ?? null}
