@@ -55,12 +55,15 @@ export async function generateDiaryImage(diaryContent) {
       n: 1,
       size: '1024x1024',
       quality: 'low',
+      // PNG(장당 약 2MB) 대신 WebP로 받아 Storage 용량을 1/10 수준으로 줄인다
+      output_format: 'webp',
+      output_compression: 80,
     })
 
     // GPT Image 모델은 base64 반환, 기존 모델은 url 반환
     const imageData = response.data[0]
     const imageUrl = imageData.url
-      ?? (imageData.b64_json ? `data:image/png;base64,${imageData.b64_json}` : null)
+      ?? (imageData.b64_json ? `data:image/webp;base64,${imageData.b64_json}` : null)
 
     if (!imageUrl) throw new Error('이미지 생성에 실패했습니다.')
 
@@ -131,11 +134,14 @@ export async function generateRecipeImage(title) {
       n: 1,
       size: '1024x1024',
       quality: 'low',
+      // PNG(장당 약 2MB) 대신 WebP로 받아 Storage 용량을 1/10 수준으로 줄인다
+      output_format: 'webp',
+      output_compression: 80,
     })
 
     const imageData = response.data[0]
     const imageUrl = imageData.url
-      ?? (imageData.b64_json ? `data:image/png;base64,${imageData.b64_json}` : null)
+      ?? (imageData.b64_json ? `data:image/webp;base64,${imageData.b64_json}` : null)
 
     if (!imageUrl) throw new Error('이미지 생성에 실패했습니다.')
 

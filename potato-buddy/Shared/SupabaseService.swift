@@ -561,6 +561,8 @@ final class SupabaseService {
     /// 원격 URL(OpenAI가 반환한 임시 URL) 또는 data: URI를 내려받아 Storage에 영구 저장한다.
     func downloadAndStoreRemoteImage(urlString: String, folder: String, fileName: String) async throws -> String {
         let imageData: Data
+        var contentType = "image/png"
+        var storedFileName = fileName
         if urlString.hasPrefix("data:") {
             guard let commaIndex = urlString.firstIndex(of: ","),
                   let decoded = Data(base64Encoded: String(urlString[urlString.index(after: commaIndex)...]))
@@ -569,15 +571,26 @@ final class SupabaseService {
                               userInfo: [NSLocalizedDescriptionKey: "이미지 데이터를 해석할 수 없습니다."])
             }
             imageData = decoded
+            // "data:image/webp;base64,..." 에서 MIME을 읽어 Content-Type·확장자를 맞춘다
+            // (AI 그림은 용량 절약을 위해 WebP로 생성된다)
+            let header = urlString[urlString.index(urlString.startIndex, offsetBy: 5)..<commaIndex]
+            if let mime = header.split(separator: ";").first, mime.hasPrefix("image/") {
+                contentType = String(mime)
+                let ext = mime.dropFirst("image/".count).replacingOccurrences(of: "jpeg", with: "jpg")
+                storedFileName = (fileName as NSString).deletingPathExtension + ".\(ext)"
+            }
         } else {
             guard let remoteURL = URL(string: urlString) else {
                 throw NSError(domain: "SupabaseService", code: -1,
                               userInfo: [NSLocalizedDescriptionKey: "이미지 URL이 올바르지 않습니다."])
             }
-            let (data, _) = try await URLSession.shared.data(from: remoteURL)
+            let (data, response) = try await URLSession.shared.data(from: remoteURL)
             imageData = data
+            if let mime = (response as? HTTPURLResponse)?.mimeType, mime.hasPrefix("image/") {
+                contentType = mime
+            }
         }
-        return try await uploadImageData(imageData, folder: folder, fileName: fileName)
+        return try await uploadImageData(imageData, folder: folder, fileName: storedFileName, contentType: contentType)
     }
 
     // MARK: - AI 그림일기 생성 (edge function: generate-image-huggingface)

@@ -13,7 +13,8 @@ const SKIP_COMPRESS_TYPES = ['image/gif', 'image/svg+xml']
  * 이미지 업로드
  * @param {File} file - 업로드할 이미지 파일
  * @param {string} folder - 저장할 폴더명 (기본값: 'project-records')
- * @param {{ skipCompress?: boolean }} [options] - skipCompress: 투명 PNG처럼 JPEG로 바꾸면 안 되는 이미지
+ * @param {{ skipCompress?: boolean, fileName?: string }} [options] - skipCompress: 투명 PNG처럼 JPEG로 바꾸면 안 되는 이미지
+ *   fileName: 저장할 파일명 (확장자는 실제 업로드되는 형식에 맞춰 바뀜)
  * @returns {Promise<string>} 업로드된 이미지의 공개 URL
  */
 export async function uploadImage(originalFile, folder = 'project-records', options = {}) {
@@ -34,9 +35,12 @@ export async function uploadImage(originalFile, folder = 'project-records', opti
     throw new Error('파일 크기는 10MB 이하여야 합니다.')
   }
 
-  // 고유한 파일명 생성
+  // 파일명 생성 (지정된 이름이 있으면 확장자만 실제 형식에 맞춘다)
   const fileExt = file.name.split('.').pop()
-  const fileName = `${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`
+  const baseName = options.fileName
+    ? options.fileName.replace(/\.[^.]+$/, '')
+    : `${Date.now()}-${Math.random().toString(36).substring(2)}`
+  const fileName = `${baseName}.${fileExt}`
   const filePath = `${folder}/${fileName}`
 
   try {
@@ -93,6 +97,19 @@ export async function uploadImage(originalFile, folder = 'project-records', opti
  * @returns {Promise<string>} 업로드된 이미지의 공개 URL
  */
 export async function uploadImageFromUrl(imageUrl, folder = 'diaries', fileName = null) {
+  // AI가 base64로 준 이미지(data: URI)는 CORS 문제가 없으므로 브라우저에서 바로 올린다.
+  // (Edge Function 경로는 압축 없이 원본 PNG를 그대로 저장해 용량을 많이 차지했다)
+  if (imageUrl?.startsWith('data:')) {
+    const blob = await (await fetch(imageUrl)).blob()
+    const type = blob.type || 'image/png'
+    const file = new File([blob], `ai-image.${type.split('/')[1] || 'png'}`, { type })
+    // 이미 WebP로 압축돼 온 이미지는 다시 JPEG로 바꾸지 않는다
+    return uploadImage(file, folder, {
+      skipCompress: type === 'image/webp',
+      fileName: fileName || undefined,
+    })
+  }
+
   try {
     // Supabase Edge Function을 통해 이미지 다운로드 및 업로드
     const { data: functionData, error: functionError } = await supabase.functions.invoke(

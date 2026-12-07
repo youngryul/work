@@ -262,6 +262,9 @@ async function generateImage(apiKey: string, prompt: string) {
       prompt: withPosiliCharacter(prompt),
       size: DIARY_IMAGE_SIZE,
       quality: DIARY_IMAGE_QUALITY,
+      // PNG(장당 약 2MB) 대신 WebP로 받아 Storage 용량을 1/10 수준으로 줄인다
+      output_format: 'webp',
+      output_compression: 80,
       n: 1,
     }),
   })
@@ -275,7 +278,7 @@ async function generateImage(apiKey: string, prompt: string) {
   const data = await response.json()
   const imageData = data.data?.[0]
   const imageUrl = imageData?.url
-    ?? (imageData?.b64_json ? `data:image/png;base64,${imageData.b64_json}` : null)
+    ?? (imageData?.b64_json ? `data:image/webp;base64,${imageData.b64_json}` : null)
 
   if (!imageUrl) {
     throw new Error('이미지 생성 실패: 응답 데이터가 올바르지 않습니다.')
