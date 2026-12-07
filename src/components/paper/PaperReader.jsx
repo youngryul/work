@@ -404,8 +404,6 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
             const isHeading = p.kind === 'heading'
             const isBookmark = note?.bookmark_idx === p.idx
             const ko = p.translated
-            const showKo = viewMode === 'ko' || viewMode === 'both'
-            const showEn = viewMode === 'en' || viewMode === 'both' || !ko
             return (
               <div
                 key={p.id}
@@ -422,10 +420,11 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
                       <ParagraphText text={p.original} heading={isHeading} lang="en" />
                       <ParagraphText text={ko} heading={isHeading} lang="ko" />
                     </>
-                  ) : showKo && ko ? (
+                  ) : viewMode === 'ko' ? (
+                    // 번역 보기는 번역만 — 아직 번역 안 된 문단은 '번역 전'으로 표시
                     <ParagraphText text={ko} heading={isHeading} lang="ko" />
                   ) : (
-                    showEn && <ParagraphText text={p.original} heading={isHeading} lang="en" dim={viewMode === 'ko'} />
+                    <ParagraphText text={p.original} heading={isHeading} lang="en" />
                   )}
                 </div>
 

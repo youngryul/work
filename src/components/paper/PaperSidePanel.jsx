@@ -3,9 +3,9 @@ import { fetchLinkedNotebook } from '../../services/paperNoteService.js'
 import { createNotebookSignedUrls } from '../../services/notebookService.js'
 
 /**
- * 논문 보기 화면 옆 패널: 지금 쪽의 iPad 필기(없으면 원본 PDF)
+ * 논문 보기 화면 옆 패널: 지금 쪽의 iPad 필기
  * - 필기한 쪽은 iPad 앱이 올린 미리보기(PDF + 필기 합성 이미지)를 보여준다
- * - 필기 안 한 쪽은 브라우저 PDF 뷰어로 해당 쪽을 연다 (#page=N)
+ * - 필기 안 한 쪽은 안내만 보여주고, 원본 PDF는 ↗ 버튼으로 새 탭에서 연다
  * @param {{
  *   notebookId: string | null,
  *   page: number,
@@ -98,7 +98,7 @@ export default function PaperSidePanel({ notebookId, page, following, onPageChan
         {previewUrl ? (
           <span className="rounded-full bg-indigo-50 text-indigo-600 px-2 py-0.5">✍️ 필기</span>
         ) : (
-          <span className="rounded-full bg-gray-100 text-gray-400 px-2 py-0.5">PDF</span>
+          <span className="rounded-full bg-gray-100 text-gray-400 px-2 py-0.5">필기 없음</span>
         )}
         <button onClick={load} disabled={loading} className="ml-auto text-gray-400 hover:text-gray-600 disabled:opacity-40" title="iPad 필기 새로고침">
           {loading ? '…' : '↻'}
@@ -141,11 +141,12 @@ export default function PaperSidePanel({ notebookId, page, following, onPageChan
           <div className="h-full overflow-auto">
             <img src={previewUrl} alt={`p.${current} iPad 필기`} className="w-full" />
           </div>
-        ) : pdfUrl ? (
-          // 쪽이 바뀌면 key로 다시 만들어 해당 쪽으로 이동시킨다 (해시만 바꾸면 이동하지 않는 브라우저가 있음)
-          <iframe key={current} src={`${pdfUrl}#page=${current}&view=FitH`} title={`p.${current} PDF`} className="w-full h-full border-0" />
         ) : (
-          <p className="py-10 text-center text-xs text-gray-400">PDF 주소를 만들지 못했어요. ↻를 눌러 다시 시도해 주세요.</p>
+          // 옆 패널은 iPad 필기만 보여준다 (원본 PDF는 ↗로 새 탭에서)
+          <p className="py-10 px-4 text-center text-xs text-gray-400 leading-relaxed">
+            p.{current}에는 아직 필기가 없어요.
+            {drawnPages.length > 0 && <><br />위 「필기한 쪽」 번호를 눌러 이동할 수 있어요.</>}
+          </p>
         )}
       </div>
     </div>
