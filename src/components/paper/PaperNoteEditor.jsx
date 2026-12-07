@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { fetchPaperNote, updatePaperNote } from '../../services/paperNoteService.js'
+import { fetchPaperNote, updatePaperNote, buildPaperReaderUrl } from '../../services/paperNoteService.js'
 import PaperPdfPanel from './PaperPdfPanel.jsx'
 import {
   PAPER_READ_STAGES,
@@ -50,6 +50,8 @@ function rowToDraft(row) {
     paragraphCount: row.paragraph_count ?? 0,
     readProgress: row.read_progress ?? 0,
     translatedAt: row.translated_at ?? null,
+    ipadMaxPage: row.ipad_max_page ?? null,
+    ipadPageCount: row.ipad_page_count ?? null,
   }
 }
 
@@ -314,7 +316,22 @@ export default function PaperNoteEditor({ noteId, topics, onBack, onSaved, onOpe
                   <div className="h-full bg-indigo-500" style={{ width: `${draft.readProgress}%` }} />
                 </div>
               )}
+              {draft.ipadMaxPage && (
+                <p className="text-xs text-amber-700 mt-1.5">
+                  📓 iPad에서 p.{draft.ipadMaxPage}/{draft.ipadPageCount ?? '?'}까지 봤어요
+                </p>
+              )}
             </div>
+            <button
+              onClick={async () => {
+                await flush()
+                window.open(buildPaperReaderUrl(noteId), '_blank', 'noopener')
+              }}
+              className="text-sm rounded-lg px-3 py-2 border border-gray-200 text-gray-600 hover:bg-gray-50 shrink-0"
+              title="논문 보기 화면을 새 탭으로 열기"
+            >
+              새 탭 ↗
+            </button>
             <button
               onClick={async () => {
                 await flush()

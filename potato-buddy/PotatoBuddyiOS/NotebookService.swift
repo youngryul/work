@@ -201,6 +201,60 @@ struct NotebookNewPage {
     var pdfPageIndex: Int? = nil
 }
 
+/// 필기 노트와 연결된 논문 노트 (웹 논문 노트에서 PDF를 가져와 만든 노트)
+struct PaperReadingLink: Decodable {
+    let id: String
+    let ipadMaxPage: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case ipadMaxPage = "ipad_max_page"
+    }
+}
+
+// MARK: - 논문 노트 읽은 쪽 기록
+
+extension SupabaseService {
+    /// 이 필기 노트를 가리키는 논문 노트 (없으면 nil)
+    func fetchPaperReadingLink(notebookId: String) async throws -> PaperReadingLink? {
+        let (userId, token) = await authInfo()
+        var components = URLComponents(string: "\(Config.supabaseURL)/rest/v1/paper_notes")!
+        components.queryItems = [
+            URLQueryItem(name: "notebook_id", value: "eq.\(notebookId)"),
+            URLQueryItem(name: "user_id", value: "eq.\(userId)"),
+            URLQueryItem(name: "select", value: "id,ipad_max_page"),
+            URLQueryItem(name: "limit", value: "1"),
+        ]
+        var request = URLRequest(url: components.url!)
+        headers(token: token).forEach { request.addValue($1, forHTTPHeaderField: $0) }
+        let (data, response) = try await fetch(request)
+        try checkResponse(data, response)
+        return try JSONDecoder().decode([PaperReadingLink].self, from: data).first
+    }
+
+    /// iPad에서 본 PDF 쪽 저장 (웹 논문 보기 화면에 표시)
+    func updatePaperIPadReading(paperNoteId: String, page: Int, maxPage: Int, pageCount: Int) async throws {
+        let (userId, token) = await authInfo()
+        var components = URLComponents(string: "\(Config.supabaseURL)/rest/v1/paper_notes")!
+        components.queryItems = [
+            URLQueryItem(name: "id", value: "eq.\(paperNoteId)"),
+            URLQueryItem(name: "user_id", value: "eq.\(userId)"),
+        ]
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = "PATCH"
+        headers(token: token).forEach { request.addValue($1, forHTTPHeaderField: $0) }
+        let body: [String: Any] = [
+            "ipad_page": page,
+            "ipad_max_page": maxPage,
+            "ipad_page_count": pageCount,
+            "ipad_read_at": ISO8601DateFormatter().string(from: Date()),
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await fetch(request)
+        try checkResponse(data, response)
+    }
+}
+
 // MARK: - Supabase 조회/저장
 
 extension SupabaseService {

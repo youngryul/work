@@ -574,6 +574,11 @@ export const paperNotes = pgTable('paper_notes', {
   readPosition: integer('read_position').notNull().default(0),
   readProgress: integer('read_progress').notNull().default(0),
   bookmarkIdx: integer('bookmark_idx'),
+  // iPad 필기 노트에서 읽은 쪽 (supabase-paper-notes-ipad-reading.sql)
+  ipadPage: integer('ipad_page'),
+  ipadMaxPage: integer('ipad_max_page'),
+  ipadPageCount: integer('ipad_page_count'),
+  ipadReadAt: timestamp('ipad_read_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })

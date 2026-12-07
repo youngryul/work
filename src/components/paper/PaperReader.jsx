@@ -1,7 +1,32 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { extractPaperText, fetchParagraphs, translateRemaining } from '../../services/paperReaderService.js'
-import { fetchPaperNote, updatePaperNote } from '../../services/paperNoteService.js'
+import { fetchPaperNote, updatePaperNote, buildPaperReaderUrl } from '../../services/paperNoteService.js'
 import { PAPER_TRANSLATION_TOKEN_COST } from '../../constants/aiTokenSettings.js'
+import PaperSidePanel from './PaperSidePanel.jsx'
+
+const SIDE_PANEL_STORAGE_KEY = 'paperReader.sidePanel'
+
+function readStoredSidePanel() {
+  try {
+    return localStorage.getItem(SIDE_PANEL_STORAGE_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
+/**
+ * 마지막으로 본 시각을 '방금 전 / 3시간 전 / 12.07' 처럼
+ * @param {string | null} iso
+ */
+function formatSeenAt(iso) {
+  if (!iso) return ''
+  const diffMin = Math.floor((Date.now() - new Date(iso).getTime()) / 60000)
+  if (diffMin < 1) return '방금 전'
+  if (diffMin < 60) return `${diffMin}분 전`
+  if (diffMin < 60 * 24) return `${Math.floor(diffMin / 60)}시간 전`
+  const d = new Date(iso)
+  return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`
+}
 
 /** 보기 모드 */
 const VIEW_MODES = [
@@ -38,6 +63,11 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
   const [translating, setTranslating] = useState(false)
   const [viewMode, setViewMode] = useState(readStoredViewMode)
   const [currentIdx, setCurrentIdx] = useState(0)
+  // 옆 패널 (iPad 필기 · PDF)
+  const [sidePanelOn, setSidePanelOn] = useState(readStoredSidePanel)
+  const [sidePage, setSidePage] = useState(1)
+  // true면 읽는 문단의 쪽을 따라 옆 패널 쪽이 바뀐다 (직접 넘기면 꺼짐)
+  const [followParagraph, setFollowParagraph] = useState(true)
 
   const abortRef = useRef(null)
   const paragraphRefs = useRef(new Map())
@@ -55,6 +85,8 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
       setNote(row)
       setParagraphs(rows)
       setCurrentIdx(row.read_position ?? 0)
+      // 쪽 정보가 있는 문단이면 그 쪽, 아니면 iPad에서 보던 쪽부터
+      setSidePage(rows[row.read_position ?? 0]?.page ?? row.ipad_page ?? 1)
     } catch (e) {
       setError(e.message)
     } finally {
@@ -137,6 +169,35 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
     setNote((prev) => ({ ...prev, read_position: currentIdx, read_progress: readProgress }))
     queueSave({ readPosition: currentIdx, readProgress })
   }, [currentIdx]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 읽는 문단이 바뀌면 옆 패널도 그 문단의 PDF 쪽으로
+  useEffect(() => {
+    if (!followParagraph) return
+    const page = paragraphs[currentIdx]?.page
+    if (page) setSidePage(page)
+  }, [currentIdx, followParagraph, paragraphs])
+
+  /** 옆 패널 쪽 직접 이동 (문단 따라가기 끔) */
+  const goToSidePage = (page) => {
+    setFollowParagraph(false)
+    setSidePage(Math.max(1, page))
+  }
+
+  const toggleSidePanel = () => {
+    setSidePanelOn((on) => {
+      try {
+        localStorage.setItem(SIDE_PANEL_STORAGE_KEY, on ? 'off' : 'on')
+      } catch {
+        // 저장 실패해도 토글은 동작
+      }
+      return !on
+    })
+  }
+
+  const openInNewTab = async () => {
+    await flushPosition()
+    window.open(buildPaperReaderUrl(noteId), '_blank', 'noopener')
+  }
 
   const toggleBookmark = (idx) => {
     const bookmarkIdx = note.bookmark_idx === idx ? null : idx
@@ -226,6 +287,19 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
             ← 노트
           </button>
           <p className="text-sm font-medium text-gray-800 truncate min-w-0 flex-1">{note?.title || '제목 없음'}</p>
+          <button
+            onClick={toggleSidePanel}
+            className={`hidden lg:block text-xs rounded-full px-3 py-1 border shrink-0 ${sidePanelOn ? 'border-indigo-200 text-indigo-600 bg-indigo-50' : 'border-gray-200 text-gray-500'}`}
+          >
+            ✍️ 필기 패널
+          </button>
+          <button
+            onClick={openInNewTab}
+            className="text-xs rounded-full px-3 py-1 border border-gray-200 text-gray-500 hover:bg-gray-50 shrink-0"
+            title="이 논문 보기 화면을 새 탭으로 열기"
+          >
+            새 탭 ↗
+          </button>
           {paragraphs.length > 0 && (
             <div className="flex rounded-full border border-gray-200 overflow-hidden shrink-0">
               {VIEW_MODES.map((m) => (
@@ -241,6 +315,22 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
           )}
         </div>
 
+        {/* iPad에서 읽은 쪽 (필기 노트에서 넘긴 쪽) */}
+        {note?.ipad_max_page && (
+          <div className="flex items-center gap-2 mt-2 text-[11px] text-amber-700">
+            <span>
+              📓 iPad p.{note.ipad_page}/{note.ipad_page_count ?? '?'} · 최대 p.{note.ipad_max_page}
+              {note.ipad_page_count ? ` (${Math.round((note.ipad_max_page / note.ipad_page_count) * 100)}%)` : ''}
+            </span>
+            <span className="text-gray-400">{formatSeenAt(note.ipad_read_at)}</span>
+            {note.notebook_id && (
+              <button onClick={() => goToSidePage(note.ipad_page)} className="hidden lg:inline text-amber-600 hover:underline">
+                그 쪽 보기
+              </button>
+            )}
+          </div>
+        )}
+
         {paragraphs.length > 0 && (
           <>
             {/* 진행률 막대: 진한 색 = 지금 위치, 연한 색 = 가장 멀리 읽은 곳 */}
@@ -249,7 +339,7 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
               <div className="absolute inset-y-0 left-0 bg-indigo-500" style={{ width: `${percentHere}%` }} />
             </div>
             <div className="flex items-center gap-3 mt-1.5 text-[11px] text-gray-400 flex-wrap">
-              <span>지금 {percentHere}% · 최대 {note?.read_progress ?? 0}%</span>
+              <span>웹 지금 {percentHere}% · 최대 {note?.read_progress ?? 0}%</span>
               {note?.bookmark_idx != null && (
                 <button onClick={() => scrollToIdx(note.bookmark_idx)} className="text-amber-600 hover:underline">
                   📍 책갈피로 이동
@@ -286,6 +376,8 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
 
       {error && <p className="text-sm text-red-500 mt-3">{error}</p>}
 
+      <div className={sidePanelOn ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6' : ''}>
+      <div className="min-w-0">
       {/* 본문이 아직 없을 때 */}
       {paragraphs.length === 0 ? (
         <div className="mt-8 border border-dashed border-gray-200 rounded-xl bg-white px-6 py-12 text-center">
@@ -336,7 +428,11 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
 
                 {/* 쪽 번호 · 책갈피 버튼 */}
                 <div className="flex items-center gap-2 mt-1 text-[11px] text-gray-300">
-                  {p.page && <span>p.{p.page}</span>}
+                  {p.page && (
+                    <button onClick={() => goToSidePage(p.page)} className="hover:text-indigo-500" title="옆 패널에서 이 쪽 보기">
+                      p.{p.page}
+                    </button>
+                  )}
                   <button
                     onClick={() => toggleBookmark(p.idx)}
                     className={`${isBookmark ? 'text-amber-600' : 'opacity-0 group-hover:opacity-100 hover:text-amber-500'} transition-opacity`}
@@ -369,6 +465,24 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
           </div>
         </article>
       )}
+      </div>
+
+      {/* 옆 패널: 지금 쪽의 iPad 필기 · PDF (넓은 화면에서만) */}
+      {sidePanelOn && (
+        <aside className="hidden lg:block">
+          <div className="sticky top-32 mt-6">
+            <PaperSidePanel
+              notebookId={note?.notebook_id ?? null}
+              page={sidePage}
+              following={followParagraph}
+              onPageChange={goToSidePage}
+              onFollow={() => setFollowParagraph(true)}
+              ipadPage={note?.ipad_page ?? null}
+            />
+          </div>
+        </aside>
+      )}
+      </div>
     </div>
   )
 }

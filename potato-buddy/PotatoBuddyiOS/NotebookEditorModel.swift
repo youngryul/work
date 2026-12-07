@@ -43,6 +43,13 @@ final class NotebookEditorModel: ObservableObject {
     private var debounceTask: Task<Void, Never>?
     private var saveChain: Task<Void, Never>?
 
+    /// 논문 노트와 연결된 PDF 노트면 읽은 쪽을 기록한다
+    private var paperLinkId: String?
+    private var paperMaxPage = 0
+    private var readingTask: Task<Void, Never>?
+    /// 쪽을 빠르게 넘길 때 마지막 쪽만 저장하도록 기다리는 시간
+    private static let readingSaveDelayNanoseconds: UInt64 = 2_000_000_000
+
     init(notebook: Notebook, initialPageId: String? = nil) {
         self.notebook = notebook
         self.initialPageId = initialPageId
@@ -75,6 +82,7 @@ final class NotebookEditorModel: ObservableObject {
                 )
             }
             pages = loaded
+            await loadPaperLink()
             let startIndex = initialPageId.flatMap { id in loaded.firstIndex { $0.id == id } } ?? 0
             await showPage(at: startIndex, saveCurrent: false)
         } catch {
@@ -89,6 +97,7 @@ final class NotebookEditorModel: ObservableObject {
 
         currentIndex = index
         let page = pages[index]
+        recordPaperReading(page)
         let pdfPage = page.paper == .pdf ? page.pdfPageIndex.flatMap { pdfDocument?.page(at: $0) } : nil
         pageSize = NotebookPageLayout.size(for: pdfPage)
         background = backgroundImage(for: page)
@@ -100,6 +109,37 @@ final class NotebookEditorModel: ObservableObject {
         // 업로드되지 않은 로컬 변경이 남아 있으면 다시 올린다
         if NotebookFileCache.isDirty(pageId: page.id) {
             markChanged()
+        }
+    }
+
+    // MARK: 논문 읽은 쪽 기록
+
+    /// PDF 노트면 연결된 논문 노트를 찾아 둔다 (실패해도 필기에는 영향 없음)
+    private func loadPaperLink() async {
+        guard notebook.pdfPath != nil else { return }
+        guard let link = try? await SupabaseService.shared.fetchPaperReadingLink(notebookId: notebook.id) else { return }
+        paperLinkId = link.id
+        paperMaxPage = link.ipadMaxPage ?? 0
+    }
+
+    /// 지금 보는 PDF 쪽을 잠시 뒤 저장 (빠르게 넘기면 마지막 쪽만 저장)
+    private func recordPaperReading(_ page: NotebookPage) {
+        guard let paperLinkId, page.paper == .pdf, let pdfIndex = page.pdfPageIndex else { return }
+        let pageNumber = pdfIndex + 1
+        let pageCount = pdfDocument?.pageCount ?? pages.filter { $0.paper == .pdf }.count
+        paperMaxPage = max(paperMaxPage, pageNumber)
+        let maxPage = paperMaxPage
+
+        readingTask?.cancel()
+        readingTask = Task {
+            try? await Task.sleep(nanoseconds: Self.readingSaveDelayNanoseconds)
+            guard !Task.isCancelled else { return }
+            try? await SupabaseService.shared.updatePaperIPadReading(
+                paperNoteId: paperLinkId,
+                page: pageNumber,
+                maxPage: maxPage,
+                pageCount: pageCount
+            )
         }
     }
 

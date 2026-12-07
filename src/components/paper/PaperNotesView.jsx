@@ -20,6 +20,13 @@ const ALL_TOPICS = '__all__'
 
 const labelOf = (list, value) => list.find((item) => item.value === value)?.label ?? ''
 
+/** 주소의 논문 보기 파라미터 */
+function readUrlParams() {
+  const params = new URLSearchParams(window.location.search)
+  if (params.get('view') !== 'paper-notes') return { paper: null, reader: false }
+  return { paper: params.get('paper'), reader: params.get('reader') === '1' }
+}
+
 /** localStorage는 사생활 보호 모드 등에서 실패할 수 있어 감싼다 */
 function readStoredTopic() {
   try {
@@ -83,9 +90,37 @@ export default function PaperNotesView() {
   const [notes, setNotes] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [openId, setOpenId] = useState(null)
+  // 새 탭 주소(?view=paper-notes&paper=ID&reader=1)로 들어오면 그 논문을 바로 연다
+  const [openId, setOpenId] = useState(() => readUrlParams().paper)
   // 편집 화면에서 연 읽기 화면 (뒤로 가면 편집 화면으로)
-  const [readerOpen, setReaderOpen] = useState(false)
+  const [readerOpen, setReaderOpen] = useState(() => Boolean(readUrlParams().paper && readUrlParams().reader))
+
+  // 보고 있는 논문을 주소에 남겨 새로고침해도 같은 화면이 열리게 한다
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (openId) {
+      url.searchParams.set('view', 'paper-notes')
+      url.searchParams.set('paper', openId)
+      if (readerOpen) url.searchParams.set('reader', '1')
+      else url.searchParams.delete('reader')
+    } else {
+      url.searchParams.delete('view')
+      url.searchParams.delete('paper')
+      url.searchParams.delete('reader')
+    }
+    if (url.href !== window.location.href) window.history.replaceState({}, '', url.href)
+  }, [openId, readerOpen])
+
+  // 다른 메뉴로 나가면 주소의 논문 파라미터를 지운다
+  useEffect(
+    () => () => {
+      const url = new URL(window.location.href)
+      if (!url.searchParams.has('paper')) return
+      ;['view', 'paper', 'reader'].forEach((key) => url.searchParams.delete(key))
+      window.history.replaceState({}, '', url.href)
+    },
+    [],
+  )
   const [creating, setCreating] = useState(false)
   const [deletingId, setDeletingId] = useState(null)
 
@@ -315,7 +350,12 @@ export default function PaperNotesView() {
                       <td className="px-3 py-3 whitespace-nowrap">
                         <span className={`text-xs rounded-full px-2 py-0.5 ${stage.badge}`}>{stage.short}</span>
                         {n.paragraph_count > 0 && (
-                          <span className="ml-1 text-[11px] text-indigo-500" title="읽기 화면에서 가장 멀리 읽은 위치">{n.read_progress}%</span>
+                          <span className="ml-1 text-[11px] text-indigo-500" title="웹 읽기 화면에서 가장 멀리 읽은 위치">{n.read_progress}%</span>
+                        )}
+                        {n.ipad_max_page && (
+                          <span className="block text-[11px] text-amber-600 mt-0.5" title="iPad 필기 노트에서 가장 멀리 본 쪽">
+                            iPad p.{n.ipad_max_page}/{n.ipad_page_count ?? '?'}
+                          </span>
                         )}
                         {n.next_action && (
                           <span className="block text-[11px] text-gray-400 mt-0.5">{labelOf(PAPER_NEXT_ACTIONS, n.next_action)}</span>

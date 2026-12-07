@@ -7,7 +7,7 @@ import { supabase } from '../config/supabase.js'
 
 /** 목록·색인 표에 필요한 컬럼 (긴 본문 sections는 제외) */
 const LIST_COLUMNS =
-  'id, title, authors, venue, pub_year, url, read_stage, read_dates, next_action, paper_type, research_topic, relevance, clarity, summary, cited_papers, key_authors, notebook_id, text_source, paragraph_count, translated_at, read_position, read_progress, bookmark_idx, updated_at, created_at'
+  'id, title, authors, venue, pub_year, url, read_stage, read_dates, next_action, paper_type, research_topic, relevance, clarity, summary, cited_papers, key_authors, notebook_id, text_source, paragraph_count, translated_at, read_position, read_progress, bookmark_idx, ipad_page, ipad_max_page, ipad_page_count, ipad_read_at, updated_at, created_at'
 
 /** 화면 필드명(camelCase) → DB 컬럼명 */
 const FIELD_TO_COLUMN = {
@@ -30,6 +30,16 @@ const FIELD_TO_COLUMN = {
   readPosition: 'read_position',
   readProgress: 'read_progress',
   bookmarkIdx: 'bookmark_idx',
+}
+
+/**
+ * 논문 보기 화면을 새 탭으로 여는 주소 (App이 ?view=paper-notes 를 읽어 화면을 연다)
+ * @param {string} paperNoteId
+ * @returns {string}
+ */
+export function buildPaperReaderUrl(paperNoteId) {
+  const params = new URLSearchParams({ view: 'paper-notes', paper: paperNoteId, reader: '1' })
+  return `${window.location.origin}${window.location.pathname}?${params}`
 }
 
 /**

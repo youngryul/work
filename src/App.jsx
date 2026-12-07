@@ -228,6 +228,12 @@ function AppContent() {
       if (date) setDiaryOpenDate(date)
     }
 
+    // 논문 보기 새 탭 (?view=paper-notes&paper=ID&reader=1) — 논문 id는 PaperNotesView가 읽고 주소를 관리한다
+    if (view === 'paper-notes') {
+      setCurrentView('paper-notes')
+      return
+    }
+
     if (view || date) {
       const cleanUrl = window.location.pathname + window.location.hash
       window.history.replaceState({}, '', cleanUrl)
