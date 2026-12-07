@@ -270,18 +270,6 @@ export default function PaperNoteEditor({ noteId, topics, onBack, onSaved }) {
               placeholder="논문 제목"
               className="w-full text-xl font-semibold text-gray-800 border-0 border-b border-gray-100 pb-2 focus:outline-none focus:border-indigo-300"
             />
-            {/* 저자 · 학회 · 연도를 한 줄에 — 연도 칸은 고정 폭, 나머지는 남는 폭을 나눠 박스 밖으로 넘치지 않게 */}
-            <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5rem] gap-2">
-              <input value={draft.authors} onChange={(e) => setField('authors', e.target.value)} placeholder="저자" className={`${inputClass} min-w-0`} />
-              <input value={draft.venue} onChange={(e) => setField('venue', e.target.value)} placeholder="학회·저널" className={`${inputClass} min-w-0`} />
-              <input
-                value={draft.pubYear}
-                onChange={(e) => setField('pubYear', e.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
-                placeholder="연도"
-                inputMode="numeric"
-                className={`${inputClass} min-w-0`}
-              />
-            </div>
             <div className="grid grid-cols-1 gap-3">
               <div className="flex gap-2 min-w-0">
                 <input value={draft.url} onChange={(e) => setField('url', e.target.value)} placeholder="링크 (arXiv, DOI 등)" className={`${inputClass} min-w-0`} />
