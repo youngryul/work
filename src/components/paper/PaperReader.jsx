@@ -396,7 +396,10 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
           </button>
         </div>
       ) : (
-        <article className={`mt-6 mx-auto ${viewMode === 'both' ? 'max-w-none' : 'max-w-3xl'}`}>
+        // 앱 테마 배경(어두운 색 등) 위에서도 글씨가 보이도록 본문 뒤에 흰 배경을 깐다
+        <article
+          className={`mt-6 mx-auto bg-white text-gray-800 rounded-xl border border-gray-100 shadow-sm px-5 py-6 md:px-8 md:py-8 ${viewMode === 'both' ? 'max-w-none' : 'max-w-3xl'}`}
+        >
           {paragraphs.map((p) => {
             const isHeading = p.kind === 'heading'
             const isBookmark = note?.bookmark_idx === p.idx
