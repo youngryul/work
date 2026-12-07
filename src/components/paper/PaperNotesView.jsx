@@ -289,6 +289,9 @@ export default function PaperNotesView() {
                               🔗
                             </a>
                           )}
+                          {n.notebook_id && (
+                            <span className="shrink-0 text-xs" title="iPad 필기 노트 연결됨" aria-label="필기 노트 연결됨">📓</span>
+                          )}
                         </div>
                         <ReadDates dates={n.read_dates} />
                       </td>

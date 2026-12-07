@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { fetchPaperNote, updatePaperNote } from '../../services/paperNoteService.js'
+import PaperPdfPanel from './PaperPdfPanel.jsx'
 import {
   PAPER_READ_STAGES,
   PAPER_NEXT_ACTIONS,
@@ -43,6 +44,8 @@ function rowToDraft(row) {
     citedPapers: row.cited_papers ?? '',
     keyAuthors: row.key_authors ?? '',
     sections: row.sections ?? {},
+    // 서버(PDF 가져오기·연결 해제)에서만 바뀌므로 자동 저장 대상이 아니다
+    notebookId: row.notebook_id ?? null,
   }
 }
 
@@ -202,6 +205,16 @@ export default function PaperNoteEditor({ noteId, topics, onBack, onSaved }) {
     setField('readDates', next)
   }
 
+  /** 필기 노트가 연결·해제되면 화면과 목록 행을 갱신 */
+  const handleNotebookChange = async (notebookId) => {
+    setDraft((prev) => ({ ...prev, notebookId }))
+    try {
+      onSavedRef.current?.(await fetchPaperNote(noteId))
+    } catch (e) {
+      console.error(e)
+    }
+  }
+
   const handleBack = async () => {
     await flush()
     onBack()
@@ -285,6 +298,15 @@ export default function PaperNoteEditor({ noteId, topics, onBack, onSaved }) {
               </div>
             </div>
           </div>
+
+          {/* PDF · iPad 필기 */}
+          <PaperPdfPanel
+            paperNoteId={noteId}
+            notebookId={draft.notebookId}
+            url={draft.url}
+            beforeImport={flush}
+            onNotebookChange={handleNotebookChange}
+          />
 
           {/* 진행 상태 · 분류 */}
           <div className="bg-white border border-gray-100 rounded-xl p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">

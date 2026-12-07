@@ -565,6 +565,8 @@ export const paperNotes = pgTable('paper_notes', {
   citedPapers: text('cited_papers').notNull().default(''),
   keyAuthors: text('key_authors').notNull().default(''),
   sections: jsonb('sections').notNull().default({}),
+  // 논문 PDF로 만든 필기 노트 (supabase-paper-notes-notebook.sql)
+  notebookId: uuid('notebook_id'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })

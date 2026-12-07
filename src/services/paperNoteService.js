@@ -7,7 +7,7 @@ import { supabase } from '../config/supabase.js'
 
 /** 목록·색인 표에 필요한 컬럼 (긴 본문 sections는 제외) */
 const LIST_COLUMNS =
-  'id, title, authors, venue, pub_year, url, read_stage, read_dates, next_action, paper_type, research_topic, relevance, clarity, summary, cited_papers, key_authors, updated_at, created_at'
+  'id, title, authors, venue, pub_year, url, read_stage, read_dates, next_action, paper_type, research_topic, relevance, clarity, summary, cited_papers, key_authors, notebook_id, updated_at, created_at'
 
 /** 화면 필드명(camelCase) → DB 컬럼명 */
 const FIELD_TO_COLUMN = {
@@ -124,6 +124,87 @@ export async function deletePaperNote(id) {
     console.error('논문 노트 삭제 오류:', error)
     throw new Error(`삭제하지 못했습니다: ${error.message}`)
   }
+}
+
+/**
+ * Edge Function 오류 응답에서 사용자에게 보여줄 메시지 꺼내기
+ * @param {any} error functions.invoke 의 error
+ * @returns {Promise<string>}
+ */
+async function readFunctionError(error) {
+  try {
+    const body = await error?.context?.json?.()
+    if (body?.error) return body.error
+  } catch {
+    // 본문이 JSON이 아니면 기본 메시지
+  }
+  return error?.message || 'PDF를 가져오지 못했습니다.'
+}
+
+/**
+ * 논문 PDF로 iPad 필기 노트를 만들고 논문 노트에 연결 (Edge Function: paper-pdf-import)
+ * 링크(url) 또는 파일(file) 중 하나를 넘긴다.
+ * @param {{ paperNoteId: string, url?: string, file?: File }} params
+ * @returns {Promise<{ notebookId: string, pdfPath: string, pageCount: number }>}
+ */
+export async function importPaperPdf({ paperNoteId, url, file }) {
+  let body
+  if (file) {
+    body = new FormData()
+    body.append('paperNoteId', paperNoteId)
+    body.append('file', file)
+  } else {
+    body = { paperNoteId, url }
+  }
+
+  const { data, error } = await supabase.functions.invoke('paper-pdf-import', { body })
+  if (error) {
+    const message = await readFunctionError(error)
+    console.error('논문 PDF 가져오기 오류:', message)
+    throw new Error(message)
+  }
+  return data
+}
+
+/**
+ * 연결된 필기 노트와 페이지 (필기한 쪽 미리보기용)
+ * @param {string} notebookId
+ * @returns {Promise<{ id: string, title: string, pdf_path: string | null, pages: Array } | null>}
+ */
+export async function fetchLinkedNotebook(notebookId) {
+  const { data, error } = await supabase
+    .from('notebooks')
+    .select('id, title, pdf_path, updated_at, notebook_pages(id, page_order, pdf_page_index, preview_path, updated_at)')
+    .eq('id', notebookId)
+    .maybeSingle()
+
+  if (error) {
+    console.error('연결된 필기 노트 조회 오류:', error)
+    throw new Error(`필기 노트를 불러오지 못했습니다: ${error.message}`)
+  }
+  if (!data) return null
+  const pages = [...(data.notebook_pages ?? [])].sort((a, b) => a.page_order - b.page_order)
+  return { ...data, pages }
+}
+
+/**
+ * 필기 노트 연결 해제 (필기 노트 자체는 남겨 둔다)
+ * @param {string} paperNoteId
+ * @returns {Promise<Object>}
+ */
+export async function unlinkPaperNotebook(paperNoteId) {
+  const { data, error } = await supabase
+    .from('paper_notes')
+    .update({ notebook_id: null })
+    .eq('id', paperNoteId)
+    .select(LIST_COLUMNS)
+    .single()
+
+  if (error) {
+    console.error('필기 노트 연결 해제 오류:', error)
+    throw new Error(`연결을 해제하지 못했습니다: ${error.message}`)
+  }
+  return data
 }
 
 /**
