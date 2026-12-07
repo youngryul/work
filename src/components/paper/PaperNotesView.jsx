@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import ViewPageTitle from '../ViewPageTitle.jsx'
 import PaperNoteEditor from './PaperNoteEditor.jsx'
+import PaperReader from './PaperReader.jsx'
 import {
   fetchPaperNotes,
   createPaperNote,
@@ -83,6 +84,8 @@ export default function PaperNotesView() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [openId, setOpenId] = useState(null)
+  // 편집 화면에서 연 읽기 화면 (뒤로 가면 편집 화면으로)
+  const [readerOpen, setReaderOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const [deletingId, setDeletingId] = useState(null)
 
@@ -179,10 +182,24 @@ export default function PaperNotesView() {
     setNotes((prev) => [row, ...prev.filter((n) => n.id !== row.id)])
   }, [])
 
+  if (openId && readerOpen) {
+    return (
+      <div className="max-w-6xl mx-auto p-6">
+        <PaperReader noteId={openId} onBack={() => setReaderOpen(false)} onSaved={handleSaved} />
+      </div>
+    )
+  }
+
   if (openId) {
     return (
       <div className="max-w-6xl mx-auto p-6">
-        <PaperNoteEditor noteId={openId} topics={topics} onBack={() => setOpenId(null)} onSaved={handleSaved} />
+        <PaperNoteEditor
+          noteId={openId}
+          topics={topics}
+          onBack={() => setOpenId(null)}
+          onSaved={handleSaved}
+          onOpenReader={() => setReaderOpen(true)}
+        />
       </div>
     )
   }
@@ -297,6 +314,9 @@ export default function PaperNotesView() {
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap">
                         <span className={`text-xs rounded-full px-2 py-0.5 ${stage.badge}`}>{stage.short}</span>
+                        {n.paragraph_count > 0 && (
+                          <span className="ml-1 text-[11px] text-indigo-500" title="읽기 화면에서 가장 멀리 읽은 위치">{n.read_progress}%</span>
+                        )}
                         {n.next_action && (
                           <span className="block text-[11px] text-gray-400 mt-0.5">{labelOf(PAPER_NEXT_ACTIONS, n.next_action)}</span>
                         )}

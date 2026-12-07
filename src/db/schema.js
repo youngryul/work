@@ -567,8 +567,30 @@ export const paperNotes = pgTable('paper_notes', {
   sections: jsonb('sections').notNull().default({}),
   // 논문 PDF로 만든 필기 노트 (supabase-paper-notes-notebook.sql)
   notebookId: uuid('notebook_id'),
+  // 본문 번역·읽기 진행률 (supabase-paper-paragraphs.sql)
+  textSource: text('text_source'),
+  paragraphCount: integer('paragraph_count').notNull().default(0),
+  translatedAt: timestamp('translated_at'),
+  readPosition: integer('read_position').notNull().default(0),
+  readProgress: integer('read_progress').notNull().default(0),
+  bookmarkIdx: integer('bookmark_idx'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+/**
+ * paper_paragraphs — 논문 본문 문단 (원문·번역)
+ */
+export const paperParagraphs = pgTable('paper_paragraphs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  paperNoteId: uuid('paper_note_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  idx: integer('idx').notNull(),
+  kind: text('kind').notNull().default('paragraph'),
+  page: integer('page'),
+  original: text('original').notNull(),
+  translated: text('translated'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 
 /**

@@ -8,6 +8,7 @@ import {
   RECIPE_IMAGE_GENERATION_TOKEN_COST,
   AI_FOUR_CUT_TOKEN_COST,
   MENU_RECOMMEND_TOKEN_COST,
+  PAPER_TRANSLATION_TOKEN_COST,
 } from '../constants/aiTokenSettings.js'
 import { notifyAiTokensUpdated } from '../utils/aiTokenEvents.js'
 
@@ -372,4 +373,42 @@ export async function getTokenBalancesForUsers(users) {
     email: u.email,
     balance: balanceMap.has(u.userId) ? balanceMap.get(u.userId) : settings.defaultBalance,
   }))
+}
+
+/**
+ * 논문 번역 가능 여부 확인 (고정 비용)
+ * @returns {Promise<{balance: number, paperTranslationCost: number}>}
+ */
+export async function assertSufficientTokensForPaperTranslation() {
+  const info = await getMyAiTokenInfo()
+  if (info.balance < PAPER_TRANSLATION_TOKEN_COST) {
+    throw new Error(
+      `AI 토큰이 부족합니다. (보유: ${info.balance}, 필요: ${PAPER_TRANSLATION_TOKEN_COST})`,
+    )
+  }
+  return { balance: info.balance, paperTranslationCost: PAPER_TRANSLATION_TOKEN_COST }
+}
+
+/**
+ * 논문 전체 번역을 마친 뒤 토큰 차감
+ * @returns {Promise<number>} 남은 토큰
+ */
+export async function consumeTokensForPaperTranslation() {
+  const userId = await getCurrentUserId()
+  if (!userId) {
+    throw new Error('로그인이 필요합니다.')
+  }
+
+  const { data, error } = await supabase.rpc('consume_ai_tokens', {
+    p_amount: PAPER_TRANSLATION_TOKEN_COST,
+  })
+
+  if (error) {
+    console.error('토큰 차감 실패:', error)
+    throw new Error(error.message || '토큰 차감에 실패했습니다.')
+  }
+
+  const remainingBalance = typeof data === 'number' ? data : Number(data)
+  notifyAiTokensUpdated({ balance: remainingBalance })
+  return remainingBalance
 }

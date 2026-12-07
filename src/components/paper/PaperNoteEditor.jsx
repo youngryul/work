@@ -46,6 +46,10 @@ function rowToDraft(row) {
     sections: row.sections ?? {},
     // 서버(PDF 가져오기·연결 해제)에서만 바뀌므로 자동 저장 대상이 아니다
     notebookId: row.notebook_id ?? null,
+    // 읽기 화면에서만 바뀌는 값 (표시용)
+    paragraphCount: row.paragraph_count ?? 0,
+    readProgress: row.read_progress ?? 0,
+    translatedAt: row.translated_at ?? null,
   }
 }
 
@@ -111,9 +115,9 @@ function AutoTextarea({ value, onChange, rows = 2, placeholder }) {
 
 /**
  * 논문 노트 편집 화면 (자동 저장)
- * @param {{ noteId: string, topics: string[], onBack: () => void, onSaved: (row: Object) => void }} props
+ * @param {{ noteId: string, topics: string[], onBack: () => void, onSaved: (row: Object) => void, onOpenReader: () => void }} props
  */
-export default function PaperNoteEditor({ noteId, topics, onBack, onSaved }) {
+export default function PaperNoteEditor({ noteId, topics, onBack, onSaved, onOpenReader }) {
   const [draft, setDraft] = useState(null)
   const [loadError, setLoadError] = useState('')
   // idle | pending | saving | saved | error
@@ -295,6 +299,32 @@ export default function PaperNoteEditor({ noteId, topics, onBack, onSaved }) {
             beforeImport={flush}
             onNotebookChange={handleNotebookChange}
           />
+
+          {/* 번역 · 읽기 */}
+          <section className="bg-white border border-gray-100 rounded-xl p-5 flex items-center gap-4 flex-wrap">
+            <div className="min-w-0 flex-1">
+              <h3 className="text-base font-semibold text-gray-800">번역 · 읽기</h3>
+              <p className="text-xs text-gray-400 mt-0.5">
+                {draft.paragraphCount === 0
+                  ? '본문을 문단별로 가져와 한국어로 번역하고, 어디까지 읽었는지 기록해요'
+                  : `문단 ${draft.paragraphCount}개 · ${draft.translatedAt ? '번역 완료' : '번역 중'} · ${draft.readProgress}% 읽음`}
+              </p>
+              {draft.paragraphCount > 0 && (
+                <div className="h-1.5 bg-gray-100 rounded-full mt-2 overflow-hidden max-w-xs">
+                  <div className="h-full bg-indigo-500" style={{ width: `${draft.readProgress}%` }} />
+                </div>
+              )}
+            </div>
+            <button
+              onClick={async () => {
+                await flush()
+                onOpenReader()
+              }}
+              className="text-sm rounded-lg px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 shrink-0"
+            >
+              {draft.paragraphCount === 0 ? '읽기 화면 열기' : draft.readProgress > 0 ? '이어 읽기' : '읽기 시작'}
+            </button>
+          </section>
 
           {/* 진행 상태 · 분류 */}
           <div className="bg-white border border-gray-100 rounded-xl p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">

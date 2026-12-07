@@ -11,3 +11,6 @@ export const AI_FOUR_CUT_TOKEN_COST = 10
 
 /** 냉장고 재료 기반 메뉴 추천 1회 비용 */
 export const MENU_RECOMMEND_TOKEN_COST = 1
+
+/** 논문 1편 전체 번역 비용 (모든 문단 번역을 마쳤을 때 한 번 차감) */
+export const PAPER_TRANSLATION_TOKEN_COST = 3
