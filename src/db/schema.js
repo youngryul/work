@@ -543,6 +543,32 @@ export const graduateNotes = pgTable('graduate_notes', {
 })
 
 /**
+ * paper_notes — 논문 노트 (3단계 읽기법 · 5C)
+ * 색인용 값은 컬럼, 긴 본문은 sections(jsonb)에 저장
+ */
+export const paperNotes = pgTable('paper_notes', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull(),
+  title: text('title').notNull().default(''),
+  authors: text('authors').notNull().default(''),
+  venue: text('venue').notNull().default(''),
+  pubYear: integer('pub_year'),
+  url: text('url').notNull().default(''),
+  readStage: integer('read_stage').notNull().default(0),
+  nextAction: text('next_action'),
+  paperType: text('paper_type'),
+  researchTopic: text('research_topic').notNull().default(''),
+  relevance: integer('relevance').notNull().default(0),
+  clarity: integer('clarity').notNull().default(0),
+  summary: text('summary').notNull().default(''),
+  citedPapers: text('cited_papers').notNull().default(''),
+  keyAuthors: text('key_authors').notNull().default(''),
+  sections: jsonb('sections').notNull().default({}),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+/**
  * officetel_purchase_records — 오피스텔 매매 기록 (매매가, 매물 정보)
  */
 export const officetelPurchaseRecords = pgTable('officetel_purchase_records', {

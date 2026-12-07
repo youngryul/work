@@ -1,0 +1,321 @@
+import { useState, useEffect, useMemo, useCallback } from 'react'
+import ViewPageTitle from '../ViewPageTitle.jsx'
+import PaperNoteEditor from './PaperNoteEditor.jsx'
+import {
+  fetchPaperNotes,
+  createPaperNote,
+  deletePaperNote,
+  countRepeatedEntries,
+} from '../../services/paperNoteService.js'
+import {
+  PAPER_READ_STAGES,
+  PAPER_TYPES,
+  PAPER_NEXT_ACTIONS,
+  PAPER_TOPIC_FILTER_STORAGE_KEY,
+} from '../../constants/paperNotes.js'
+
+/** 전체 연구 필터 값 */
+const ALL_TOPICS = '__all__'
+
+const labelOf = (list, value) => list.find((item) => item.value === value)?.label ?? ''
+
+/** localStorage는 사생활 보호 모드 등에서 실패할 수 있어 감싼다 */
+function readStoredTopic() {
+  try {
+    return localStorage.getItem(PAPER_TOPIC_FILTER_STORAGE_KEY) ?? ALL_TOPICS
+  } catch {
+    return ALL_TOPICS
+  }
+}
+
+/**
+ * 관련도 별 표시
+ * @param {{ value: number }} props
+ */
+function Stars({ value }) {
+  if (!value) return <span className="text-gray-300">-</span>
+  return <span className="text-amber-400 tracking-tight">{'★'.repeat(value)}<span className="text-gray-200">{'★'.repeat(5 - value)}</span></span>
+}
+
+/**
+ * 반복 등장 항목 카드 (문헌 조사 2단계)
+ * @param {{ title: string, items: Array<{ name: string, count: number }>, empty: string }} props
+ */
+function RepeatedCard({ title, items, empty }) {
+  return (
+    <div className="bg-white border border-gray-100 rounded-xl p-4">
+      <p className="text-sm font-semibold text-gray-800 mb-2">{title}</p>
+      {items.length === 0 ? (
+        <p className="text-xs text-gray-400">{empty}</p>
+      ) : (
+        <ul className="space-y-1">
+          {items.map((item) => (
+            <li key={item.name} className="flex items-center gap-2 text-sm text-gray-700">
+              <span className="truncate">{item.name}</span>
+              <span className="ml-auto shrink-0 text-xs rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5">{item.count}편</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/**
+ * 논문 노트 메인 화면 (색인 표 + 편집)
+ */
+export default function PaperNotesView() {
+  const [notes, setNotes] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [openId, setOpenId] = useState(null)
+  const [creating, setCreating] = useState(false)
+  const [deletingId, setDeletingId] = useState(null)
+
+  const [topicFilter, setTopicFilter] = useState(readStoredTopic)
+  const [stageFilter, setStageFilter] = useState('all')
+  const [query, setQuery] = useState('')
+
+  const loadNotes = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      setNotes(await fetchPaperNotes())
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadNotes()
+  }, [loadNotes])
+
+  // 지금까지 입력한 내 연구 이름 목록
+  const topics = useMemo(
+    () => [...new Set(notes.map((n) => n.research_topic.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko')),
+    [notes],
+  )
+
+  // 저장된 연구 필터가 더 이상 없으면 전체로
+  const effectiveTopic = topicFilter === ALL_TOPICS || topics.includes(topicFilter) ? topicFilter : ALL_TOPICS
+
+  const changeTopic = (value) => {
+    setTopicFilter(value)
+    try {
+      localStorage.setItem(PAPER_TOPIC_FILTER_STORAGE_KEY, value)
+    } catch {
+      // 저장 실패해도 필터는 동작
+    }
+  }
+
+  // 연구 필터만 적용 (반복 등장 집계는 선택한 연구 범위 안에서)
+  const topicNotes = useMemo(
+    () => (effectiveTopic === ALL_TOPICS ? notes : notes.filter((n) => n.research_topic.trim() === effectiveTopic)),
+    [notes, effectiveTopic],
+  )
+
+  const visibleNotes = useMemo(() => {
+    const keyword = query.trim().toLowerCase()
+    return topicNotes.filter((n) => {
+      if (stageFilter !== 'all' && n.read_stage !== Number(stageFilter)) return false
+      if (!keyword) return true
+      return [n.title, n.authors, n.venue, n.summary, n.key_authors].some((v) => (v ?? '').toLowerCase().includes(keyword))
+    })
+  }, [topicNotes, stageFilter, query])
+
+  const repeatedPapers = useMemo(() => countRepeatedEntries(topicNotes, 'cited_papers'), [topicNotes])
+  const repeatedAuthors = useMemo(() => countRepeatedEntries(topicNotes, 'key_authors'), [topicNotes])
+
+  const stageCounts = useMemo(() => {
+    const counts = [0, 0, 0, 0]
+    for (const n of topicNotes) counts[n.read_stage] += 1
+    return counts
+  }, [topicNotes])
+
+  const handleCreate = async () => {
+    if (creating) return
+    setCreating(true)
+    try {
+      // 연구 필터를 고른 상태면 그 연구로 미리 채운다
+      const row = await createPaperNote({ researchTopic: effectiveTopic === ALL_TOPICS ? '' : effectiveTopic })
+      setNotes((prev) => [row, ...prev])
+      setOpenId(row.id)
+    } catch (e) {
+      alert(e.message)
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const handleDelete = async (id) => {
+    try {
+      await deletePaperNote(id)
+      setNotes((prev) => prev.filter((n) => n.id !== id))
+    } catch (e) {
+      alert(e.message)
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  // 편집 화면에서 저장되면 목록 행도 갱신 (최근 수정 순 유지)
+  const handleSaved = useCallback((row) => {
+    setNotes((prev) => [row, ...prev.filter((n) => n.id !== row.id)])
+  }, [])
+
+  if (openId) {
+    return (
+      <div className="max-w-6xl mx-auto p-6">
+        <PaperNoteEditor noteId={openId} topics={topics} onBack={() => setOpenId(null)} onSaved={handleSaved} />
+      </div>
+    )
+  }
+
+  return (
+    <div className="max-w-6xl mx-auto p-6">
+      <ViewPageTitle icon="📄" title="논문 노트">
+        <p className="text-sm text-gray-500">1차 조감도 → 2차 내용 파악 → 3차 깊은 이해. 단계마다 채울 칸이 정해져 있어요.</p>
+      </ViewPageTitle>
+
+      {/* 필터 바 */}
+      <div className="flex flex-wrap items-center gap-2 pb-4">
+        <select
+          value={effectiveTopic}
+          onChange={(e) => changeTopic(e.target.value)}
+          className="text-sm border border-gray-200 rounded-full px-3 py-1.5 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-300"
+          aria-label="내 연구 필터"
+        >
+          <option value={ALL_TOPICS}>모든 연구</option>
+          {topics.map((t) => (
+            <option key={t} value={t}>{t}</option>
+          ))}
+        </select>
+        <div className="flex gap-1">
+          <button
+            onClick={() => setStageFilter('all')}
+            className={`text-xs rounded-full px-3 py-1.5 border ${stageFilter === 'all' ? 'bg-gray-800 border-gray-800 text-white' : 'border-gray-200 text-gray-500 bg-white'}`}
+          >
+            전체 {topicNotes.length}
+          </button>
+          {PAPER_READ_STAGES.map((s) => (
+            <button
+              key={s.value}
+              onClick={() => setStageFilter(String(s.value))}
+              className={`text-xs rounded-full px-3 py-1.5 border ${stageFilter === String(s.value) ? 'bg-gray-800 border-gray-800 text-white' : 'border-gray-200 text-gray-500 bg-white'}`}
+            >
+              {s.short} {stageCounts[s.value]}
+            </button>
+          ))}
+        </div>
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="제목·저자·학회 검색"
+          className="text-sm border border-gray-200 rounded-full px-3 py-1.5 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-300 flex-1 min-w-[160px]"
+        />
+        <button
+          onClick={handleCreate}
+          disabled={creating}
+          className="text-sm font-medium rounded-full px-4 py-1.5 bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+        >
+          {creating ? '만드는 중…' : '+ 새 논문'}
+        </button>
+      </div>
+
+      {error && <p className="text-sm text-red-500 pb-3">{error}</p>}
+
+      {/* 색인 표 */}
+      <div className="bg-white border border-gray-100 rounded-xl overflow-hidden">
+        {loading ? (
+          <p className="py-16 text-center text-sm text-gray-400">불러오는 중...</p>
+        ) : visibleNotes.length === 0 ? (
+          <p className="py-16 text-center text-sm text-gray-400">
+            {notes.length === 0 ? '첫 논문을 추가해 보세요.' : '조건에 맞는 논문이 없습니다.'}
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-gray-400 border-b border-gray-100">
+                  <th className="px-4 py-2.5 font-medium">논문</th>
+                  <th className="px-3 py-2.5 font-medium whitespace-nowrap">단계</th>
+                  <th className="px-3 py-2.5 font-medium whitespace-nowrap hidden md:table-cell">유형</th>
+                  <th className="px-3 py-2.5 font-medium whitespace-nowrap">관련도</th>
+                  <th className="px-3 py-2.5 font-medium whitespace-nowrap hidden md:table-cell">내 연구</th>
+                  <th className="px-3 py-2.5 font-medium whitespace-nowrap hidden lg:table-cell">학회·연도</th>
+                  <th className="w-12" />
+                </tr>
+              </thead>
+              <tbody>
+                {visibleNotes.map((n) => {
+                  const stage = PAPER_READ_STAGES[n.read_stage] ?? PAPER_READ_STAGES[0]
+                  return (
+                    <tr
+                      key={n.id}
+                      onClick={() => setOpenId(n.id)}
+                      className="group border-b border-gray-50 last:border-0 hover:bg-indigo-50/40 cursor-pointer"
+                    >
+                      <td className="px-4 py-3 max-w-md">
+                        <p className={`truncate ${n.title ? 'text-gray-800 font-medium' : 'text-gray-400 italic'}`}>
+                          {n.title || '제목 없음'}
+                        </p>
+                        <p className="text-xs text-gray-400 truncate">
+                          {n.summary || n.authors || ' '}
+                        </p>
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <span className={`text-xs rounded-full px-2 py-0.5 ${stage.badge}`}>{stage.short}</span>
+                        {n.next_action && (
+                          <span className="block text-[11px] text-gray-400 mt-0.5">{labelOf(PAPER_NEXT_ACTIONS, n.next_action)}</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap text-gray-500 hidden md:table-cell">{labelOf(PAPER_TYPES, n.paper_type) || '-'}</td>
+                      <td className="px-3 py-3 whitespace-nowrap"><Stars value={n.relevance} /></td>
+                      <td className="px-3 py-3 whitespace-nowrap text-gray-500 hidden md:table-cell">{n.research_topic || '-'}</td>
+                      <td className="px-3 py-3 whitespace-nowrap text-gray-500 hidden lg:table-cell">
+                        {[n.venue, n.pub_year].filter(Boolean).join(' · ') || '-'}
+                      </td>
+                      <td className="px-2 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                        {deletingId === n.id ? (
+                          <span className="flex gap-1 justify-end">
+                            <button onClick={() => handleDelete(n.id)} className="text-xs text-red-500 hover:text-red-700">삭제</button>
+                            <button onClick={() => setDeletingId(null)} className="text-xs text-gray-400">취소</button>
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => setDeletingId(n.id)}
+                            className="opacity-0 group-hover:opacity-100 text-gray-300 hover:text-red-400 px-1"
+                            title="삭제"
+                            aria-label="삭제"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* 문헌 조사: 반복 등장 */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
+        <RepeatedCard
+          title="반복 인용되는 논문"
+          items={repeatedPapers}
+          empty="노트의 '인용한 핵심 논문'에 2편 이상 겹치면 여기에 떠요. 다음에 읽을 후보입니다."
+        />
+        <RepeatedCard
+          title="반복 등장하는 저자"
+          items={repeatedAuthors}
+          empty="노트의 '주요 저자'에 2편 이상 겹치면 여기에 떠요. 이 저자들의 발표처가 최상위 학회입니다."
+        />
+      </div>
+    </div>
+  )
+}

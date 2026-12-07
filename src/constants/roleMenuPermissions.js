@@ -112,6 +112,7 @@ export const ROLE_MENU_CONFIG_GROUPS = [
       'graduate-menu',
       'graduate-timetable',
       'graduate-notes',
+      'paper-notes',
       'summer-clock',
       'pomodoro',
       'study-timer',

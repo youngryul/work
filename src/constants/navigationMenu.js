@@ -34,6 +34,7 @@ const DAILY_MENU_ITEMS = [
     children: [
       { id: 'graduate-timetable', label: '시간표', icon: '🗓️' },
       { id: 'graduate-notes', label: '기록', icon: '📝' },
+      { id: 'paper-notes', label: '논문 노트', icon: '📄' },
     ],
   },
   { id: 'summer-clock', label: '시계', icon: '🕐' },
