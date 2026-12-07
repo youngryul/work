@@ -7,7 +7,7 @@ import { supabase } from '../config/supabase.js'
 
 /** 목록·색인 표에 필요한 컬럼 (긴 본문 sections는 제외) */
 const LIST_COLUMNS =
-  'id, title, authors, venue, pub_year, url, read_stage, next_action, paper_type, research_topic, relevance, clarity, summary, cited_papers, key_authors, updated_at, created_at'
+  'id, title, authors, venue, pub_year, url, read_stage, read_dates, next_action, paper_type, research_topic, relevance, clarity, summary, cited_papers, key_authors, updated_at, created_at'
 
 /** 화면 필드명(camelCase) → DB 컬럼명 */
 const FIELD_TO_COLUMN = {
@@ -17,6 +17,7 @@ const FIELD_TO_COLUMN = {
   pubYear: 'pub_year',
   url: 'url',
   readStage: 'read_stage',
+  readDates: 'read_dates',
   nextAction: 'next_action',
   paperType: 'paper_type',
   researchTopic: 'research_topic',

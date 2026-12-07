@@ -15,6 +15,12 @@ const AUTOSAVE_DELAY_MS = 800
 const inputClass =
   'w-full text-sm border border-gray-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-300'
 
+/** 오늘 날짜 (로컬 기준 YYYY-MM-DD) */
+function todayString() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 /**
  * DB 행 → 편집용 상태
  * @param {Object} row
@@ -27,6 +33,7 @@ function rowToDraft(row) {
     pubYear: row.pub_year ?? '',
     url: row.url ?? '',
     readStage: row.read_stage ?? 0,
+    readDates: row.read_dates ?? {},
     nextAction: row.next_action ?? '',
     paperType: row.paper_type ?? '',
     researchTopic: row.research_topic ?? '',
@@ -179,6 +186,22 @@ export default function PaperNoteEditor({ noteId, topics, onBack, onSaved }) {
     setSection('figure_check', { ...(draft.sections.figure_check ?? {}), [key]: checked })
   }
 
+  /** 읽기 단계 선택 — 처음 완료한 차수면 오늘 날짜를 자동 기록 */
+  const handleStageChange = (stage) => {
+    setField('readStage', stage)
+    if (stage > 0 && !draft.readDates[stage]) {
+      setField('readDates', { ...draft.readDates, [stage]: todayString() })
+    }
+  }
+
+  /** 차수별 날짜 직접 수정 (비우면 삭제) */
+  const setReadDate = (stage, value) => {
+    const next = { ...draft.readDates }
+    if (value) next[stage] = value
+    else delete next[stage]
+    setField('readDates', next)
+  }
+
   const handleBack = async () => {
     await flush()
     onBack()
@@ -271,7 +294,7 @@ export default function PaperNoteEditor({ noteId, topics, onBack, onSaved }) {
                 {PAPER_READ_STAGES.map((s) => (
                   <button
                     key={s.value}
-                    onClick={() => setField('readStage', s.value)}
+                    onClick={() => handleStageChange(s.value)}
                     className={`text-sm rounded-full px-3 py-1 border transition-colors ${
                       draft.readStage === s.value
                         ? 'bg-indigo-600 border-indigo-600 text-white'
@@ -280,6 +303,20 @@ export default function PaperNoteEditor({ noteId, topics, onBack, onSaved }) {
                   >
                     {s.label}
                   </button>
+                ))}
+              </div>
+              {/* 차수별 읽은 날짜 (단계를 고르면 자동 기록, 직접 수정 가능) */}
+              <div className="grid grid-cols-3 gap-2 mt-3">
+                {[1, 2, 3].map((stage) => (
+                  <label key={stage} className="block min-w-0">
+                    <span className="text-[11px] text-gray-400">{stage}차 읽은 날</span>
+                    <input
+                      type="date"
+                      value={draft.readDates[stage] ?? ''}
+                      onChange={(e) => setReadDate(stage, e.target.value)}
+                      className={`${inputClass} min-w-0 mt-0.5 px-2 py-1.5`}
+                    />
+                  </label>
                 ))}
               </div>
             </div>

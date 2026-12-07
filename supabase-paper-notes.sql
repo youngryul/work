@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS paper_notes (
   url text NOT NULL DEFAULT '',
   -- 완료한 읽기 단계 (0 = 아직 안 읽음, 1~3 = 해당 차수까지 완료)
   read_stage smallint NOT NULL DEFAULT 0 CHECK (read_stage BETWEEN 0 AND 3),
+  -- 차수별 읽은 날짜 { "1": "YYYY-MM-DD", "2": ..., "3": ... }
+  read_dates jsonb NOT NULL DEFAULT '{}',
   -- 다음 할 일: continue(계속) | background(배경 공부 후 재도전) | drop(내려놓기)
   next_action text CHECK (next_action IN ('continue', 'background', 'drop')),
   -- 유형(Category): measurement(측정 연구) | analysis(기존 시스템 분석) | prototype(프로토타입) | survey(서베이) | other

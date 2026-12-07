@@ -555,6 +555,7 @@ export const paperNotes = pgTable('paper_notes', {
   pubYear: integer('pub_year'),
   url: text('url').notNull().default(''),
   readStage: integer('read_stage').notNull().default(0),
+  readDates: jsonb('read_dates').notNull().default({}),
   nextAction: text('next_action'),
   paperType: text('paper_type'),
   researchTopic: text('research_topic').notNull().default(''),

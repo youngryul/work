@@ -38,6 +38,20 @@ function Stars({ value }) {
 }
 
 /**
+ * 1·2·3차 읽은 날짜 (기록된 차수만, MM.DD)
+ * @param {{ dates?: Record<string, string> }} props
+ */
+function ReadDates({ dates }) {
+  const items = [1, 2, 3].filter((stage) => dates?.[stage])
+  if (items.length === 0) return null
+  return (
+    <p className="text-xs text-gray-400 mt-0.5 truncate">
+      {items.map((stage) => `${stage}차 ${dates[stage].slice(5).replace('-', '.')}`).join(' · ')}
+    </p>
+  )
+}
+
+/**
  * 반복 등장 항목 카드 (문헌 조사 2단계)
  * @param {{ title: string, items: Array<{ name: string, count: number }>, empty: string }} props
  */
@@ -258,12 +272,25 @@ export default function PaperNotesView() {
                       className="group border-b border-gray-50 last:border-0 hover:bg-indigo-50/40 cursor-pointer"
                     >
                       <td className="px-4 py-3 max-w-md">
-                        <p className={`truncate ${n.title ? 'text-gray-800 font-medium' : 'text-gray-400 italic'}`}>
-                          {n.title || '제목 없음'}
-                        </p>
-                        <p className="text-xs text-gray-400 truncate">
-                          {n.summary || n.authors || ' '}
-                        </p>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <p className={`truncate ${n.title ? 'text-gray-800 font-medium' : 'text-gray-400 italic'}`}>
+                            {n.title || '제목 없음'}
+                          </p>
+                          {/^https?:\/\//.test(n.url) && (
+                            <a
+                              href={n.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="shrink-0 text-xs text-indigo-500 hover:text-indigo-700"
+                              title={n.url}
+                              aria-label="논문 링크 열기"
+                            >
+                              🔗
+                            </a>
+                          )}
+                        </div>
+                        <ReadDates dates={n.read_dates} />
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap">
                         <span className={`text-xs rounded-full px-2 py-0.5 ${stage.badge}`}>{stage.short}</span>
