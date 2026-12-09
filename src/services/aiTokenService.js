@@ -6,7 +6,7 @@ import {
   DEFAULT_AI_IMAGE_GENERATION_COST,
   DEFAULT_BACKLOG_ASSISTANT_COST,
   RECIPE_IMAGE_GENERATION_TOKEN_COST,
-  AI_FOUR_CUT_TOKEN_COST,
+  AI_DIARY_COVER_TOKEN_COST,
   MENU_RECOMMEND_TOKEN_COST,
   PAPER_TRANSLATION_TOKEN_COST,
 } from '../constants/aiTokenSettings.js'
@@ -105,32 +105,32 @@ export async function assertSufficientTokensForRecipeImageGeneration() {
 }
 
 /**
- * 일기 AI 4컷 생성 가능 여부 확인 (고정 비용)
- * @returns {Promise<{balance: number, fourCutCost: number}>}
+ * 일기 AI 대문 그림 생성 가능 여부 확인
+ * @returns {Promise<{balance: number, coverCost: number}>}
  */
-export async function assertSufficientTokensForFourCutGeneration() {
+export async function assertSufficientTokensForDiaryCover() {
   const info = await getMyAiTokenInfo()
-  const fourCutCost = AI_FOUR_CUT_TOKEN_COST
-  if (info.balance < fourCutCost) {
+  const coverCost = AI_DIARY_COVER_TOKEN_COST
+  if (info.balance < coverCost) {
     throw new Error(
-      `AI 이미지 생성 토큰이 부족합니다. (보유: ${info.balance}, 필요: ${fourCutCost})`,
+      `AI 이미지 생성 토큰이 부족합니다. (보유: ${info.balance}, 필요: ${coverCost})`,
     )
   }
-  return { balance: info.balance, fourCutCost }
+  return { balance: info.balance, coverCost }
 }
 
 /**
- * 일기 AI 4컷 생성 성공 후 토큰 차감
+ * 일기 AI 대문 그림 생성 성공 후 토큰 차감
  * @returns {Promise<number>} 남은 토큰
  */
-export async function consumeTokensForFourCutGeneration() {
+export async function consumeTokensForDiaryCover() {
   const userId = await getCurrentUserId()
   if (!userId) {
     throw new Error('로그인이 필요합니다.')
   }
 
   const { data, error } = await supabase.rpc('consume_ai_tokens', {
-    p_amount: AI_FOUR_CUT_TOKEN_COST,
+    p_amount: AI_DIARY_COVER_TOKEN_COST,
   })
 
   if (error) {

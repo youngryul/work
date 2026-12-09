@@ -108,6 +108,53 @@ Rules:
 - Write every field in English. No text/letters/numbers in any panel description.
 ${DIARY_IMAGE_GPT_NO_TEXT_RULES}`
 
+// 대문 1컷 계획 프롬프트
+// - 일기 전체를 한 장면으로 압축해 "그림 한 장만 봐도 그날이 어땠는지" 알 수 있게 한다.
+// - 가장 중요한 순간을 전경(포실이)에, 그날의 다른 사건 단서는 배경 소품·창밖 풍경 등으로 녹여 넣는다.
+// - 달력 썸네일로 작게 보여도 읽히도록 정사각형 안에서 주제가 또렷한 구도를 요구한다.
+const COVER_PLAN_SYSTEM = `You are an illustrator designing ONE cover illustration that summarizes a whole Korean diary entry.
+This single square picture becomes the "front page" of the day in a calendar: anyone looking at it (even as a small thumbnail) should immediately understand what kind of day it was and how the writer felt — with no words.
+
+STEP 1 — Understand the diary (think silently, do not output):
+- List the concrete events, places, people/animals, objects and weather mentioned.
+- Decide the ONE moment or image that best represents the whole day (the emotional core, not necessarily the first event).
+- Decide the overall feeling of the day.
+
+STEP 2 — Compose a single summarizing scene:
+- Foreground (focal point): Posili living that key moment, large and clearly readable in the center area.
+- Background / surroundings: weave in 1-3 small visual clues of the day's OTHER events so the picture tells the whole day at a glance (e.g. an umbrella leaning on the wall for the rainy commute, a cake box on the table for a friend's birthday, the moon through the window for a late night). Clues must come from the diary — never invent unrelated things.
+- Keep real details from the diary (specific places, weather, objects, people, animals, activities). Never replace them with generic ones.
+- One unified scene in one place and time — NOT a collage, NOT split panels, NOT a comic strip.
+- Bold, simple silhouette and strong color contrast so it still reads when shrunk to a small square thumbnail.
+
+Return JSON only:
+{
+  "emotion": "exactly one of: happiness, excitement, love, gratitude, pride, satisfaction, hope, calm, peace, comfort, relief, determination, nostalgia, embarrassment, envy, confusion, anxiety, tiredness, loneliness, sadness, disappointment, frustration, anger",
+  "storyline": "one English sentence summarizing the whole day",
+  "styleLock": "one English paragraph locking Posili's design + crayon style + an emotion-based color palette",
+  "scene": {
+    "summary": "one vivid English sentence describing exactly what is happening in the picture, with concrete nouns",
+    "setting": "concrete location with 2-3 specific background details from the diary + time-of-day lighting",
+    "action": "verb-driven expressive action of Posili in the key moment",
+    "posiliPose": "body language of the blob — tilt, squash-and-stretch, facing direction, feet nubs",
+    "expression": "Posili's face using ONLY its existing features (dot eyes sparkly/teary/wide/squeezed shut, deeper blush, wobbling/pouting kissy mouth)",
+    "camera": "shot and angle that best frames the key moment and the clues (usually a medium-wide shot)",
+    "props": "1-3 key objects or companions from the key moment",
+    "dayClues": "1-3 small background details hinting at the day's other events (from the diary)",
+    "motionCues": "crayon energy cues — sparkles, hearts, speed lines, sweat drops, raindrops, steam puffs, etc.",
+    "mood": "emotion of the day in 1-3 English words and how lighting/colors express it"
+  }
+}
+
+Rules:
+- Posili has no arms or hands: express actions through whole-body movement, position, nearby props and expression (e.g. bouncing beside an umbrella, peeking out of a bag) instead of holding or grabbing.
+- Never redesign Posili: no arms, no hands, no legs beyond the two tiny feet nubs, no clothes by default, no teeth or toothy grin. Small accessories (hat, scarf) only if the diary clearly suggests them.
+- Other people or animals from the diary may appear as simple crayon side characters, but Posili is always the clear focal point.
+- Do NOT default to food, cooking, restaurants, books, studying, desks, libraries, or cafes unless the diary EXPLICITLY focuses on them.
+- styleLock MUST include: Posili as the same golden-ochre gumdrop-shaped potato blob (black dot eyes, pink blush cheeks, tiny kissy mouth, NO arms or legs, two tiny feet nubs), crayon/colored-pencil look, thick black outlines, and an emotion-based color palette.
+- Write every field in English. No text/letters/numbers in any description.
+${DIARY_IMAGE_GPT_NO_TEXT_RULES}`
+
 /** 4컷 패널 역할 (기승전결) */
 const FOUR_CUT_ROLES = ['setup', 'development', 'climax', 'resolution']
 
@@ -250,6 +297,74 @@ async function planFourCut(apiKey: string, diaryContent: string) {
   }
 }
 
+type CoverScene = {
+  summary?: string
+  setting?: string
+  action?: string
+  posiliPose?: string
+  expression?: string
+  camera?: string
+  props?: string
+  dayClues?: string
+  motionCues?: string
+  mood?: string
+}
+
+/** 일기 전체를 대문 1컷 장면으로 요약 */
+async function planCover(apiKey: string, diaryContent: string) {
+  const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: 'gpt-4o-mini',
+      messages: [
+        { role: 'system', content: COVER_PLAN_SYSTEM },
+        { role: 'user', content: diaryContent.substring(0, 2000) },
+      ],
+      max_tokens: 700,
+      temperature: 0.7,
+      response_format: { type: 'json_object' },
+    }),
+  })
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}))
+    throw new Error(errorData.error?.message || '대문 그림 계획 생성에 실패했습니다.')
+  }
+
+  const data = await response.json()
+  const raw = data.choices?.[0]?.message?.content || '{}'
+  let parsed: { emotion?: string; storyline?: string; styleLock?: string; scene?: CoverScene } = {}
+
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new Error('대문 그림 계획 JSON 파싱에 실패했습니다.')
+  }
+
+  const scene = parsed.scene || {}
+  return {
+    emotion: parsed.emotion || null,
+    storyline: parsed.storyline || null,
+    styleLock: (parsed.styleLock || STYLE_LOCK_BASE).trim(),
+    scene: {
+      summary: scene.summary || parsed.storyline || 'Posili living the key moment of the day',
+      setting: scene.setting || 'everyday place from the diary',
+      action: scene.action || 'Posili in the key moment of the day',
+      posiliPose: scene.posiliPose || null,
+      expression: scene.expression || null,
+      camera: scene.camera || null,
+      props: scene.props || null,
+      dayClues: scene.dayClues || null,
+      motionCues: scene.motionCues || null,
+      mood: scene.mood || null,
+    },
+  }
+}
+
 async function generateImage(apiKey: string, prompt: string) {
   const response = await fetch('https://api.openai.com/v1/images/generations', {
     method: 'POST',
@@ -308,7 +423,22 @@ serve(async (req) => {
       )
     }
 
-    // 4컷용: 일기 → 4줄 시간순 요약 계획
+    // 대문 1컷용: 일기 전체 → 한 장면 요약 계획
+    if (action === 'plan_cover') {
+      if (!diaryContent) {
+        return new Response(
+          JSON.stringify({ error: 'diaryContent가 필요합니다.' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+        )
+      }
+      const plan = await planCover(apiKey, diaryContent)
+      return new Response(
+        JSON.stringify(plan),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+      )
+    }
+
+    // (레거시) 4컷용: 일기 → 4줄 시간순 요약 계획 — 구버전 클라이언트 호환을 위해 유지
     if (action === 'plan_four_cut') {
       if (!diaryContent) {
         return new Response(

@@ -16,12 +16,15 @@ import TokenDepositRequestModal from './TokenDepositRequestModal.jsx'
 import FourCutDispenserModal from './FourCutDispenserModal.jsx'
 import { showToast, TOAST_TYPES } from './Toast.jsx'
 import { getDiaryEmotionLabel } from '../constants/diaryEmotions.js'
-import { AI_FOUR_CUT_TOKEN_COST } from '../constants/aiTokenSettings.js'
-import {
-  AI_FOUR_CUT_SCENE_COUNT,
-  DIARY_MODE,
-  PHOTO_ATTACH_MAX,
-} from '../constants/diaryModes.js'
+import { AI_DIARY_COVER_TOKEN_COST } from '../constants/aiTokenSettings.js'
+import { DIARY_MODE, PHOTO_ATTACH_MAX } from '../constants/diaryModes.js'
+
+/** AI 대문 그림 생성 단계별 안내 문구 */
+const COVER_PHASE_LABEL = {
+  planning: '일기를 한 장면으로 요약하는 중',
+  drawing: '포실이가 그림 그리는 중',
+  saving: '그림 저장하는 중',
+}
 
 /**
  * 일기 작성/수정 폼 컴포넌트
@@ -58,27 +61,23 @@ export default function DiaryForm({
   const fileInputRef = useRef(null)
   const [showDepositModal, setShowDepositModal] = useState(false)
   const [isSavingWithoutImage, setIsSavingWithoutImage] = useState(false)
-  const [fourCutProgress, setFourCutProgress] = useState(null)
-  const [showFourCutModal, setShowFourCutModal] = useState(false)
-  const [liveSceneUrls, setLiveSceneUrls] = useState([])
-  const [liveFourCutUrl, setLiveFourCutUrl] = useState(null)
-  const [isCreatingAiFourCut, setIsCreatingAiFourCut] = useState(false)
+  const [coverPhase, setCoverPhase] = useState(null) // AI 대문 그림 생성 단계
+  const [showFourCutModal, setShowFourCutModal] = useState(false) // 레거시 4컷 보기
+  const [isCreatingAiCover, setIsCreatingAiCover] = useState(false)
   const [isUpdatingCover, setIsUpdatingCover] = useState(false)
 
   const { balance: tokenBalance, generationCost } = useAiTokenInfo(
     tokenRefreshDep ?? selectedDate,
   )
 
-  const aiFourCutCost = AI_FOUR_CUT_TOKEN_COST
+  const aiCoverCost = AI_DIARY_COVER_TOKEN_COST
 
   // 기존 일기 로드
   useEffect(() => {
     if (!selectedDate) return
     setError(null)
-    setLiveSceneUrls([])
-    setLiveFourCutUrl(null)
     setShowFourCutModal(false)
-    setFourCutProgress(null)
+    setCoverPhase(null)
     loadExistingDiary()
   }, [selectedDate])
 
@@ -103,8 +102,8 @@ export default function DiaryForm({
     }
   }
 
-  const hasInsufficientTokensForAiFourCut =
-    tokenBalance !== null && tokenBalance < aiFourCutCost
+  const hasInsufficientTokensForAiCover =
+    tokenBalance !== null && tokenBalance < aiCoverCost
 
   const openDepositModal = () => {
     if (onOpenDepositModal) {
@@ -117,16 +116,9 @@ export default function DiaryForm({
   const isTokenError = (message) =>
     typeof message === 'string' && (message.includes('토큰') || message.includes('token'))
 
-  /** AI 4컷 디스펜서 모달 열기 */
-  const openFourCutBooth = (sceneUrls, stripUrl) => {
-    setLiveSceneUrls(sceneUrls || [])
-    setLiveFourCutUrl(stripUrl || null)
-    setShowFourCutModal(true)
-  }
-
   const runAfterDiarySaved = async (
     saved,
-    { withImage = true, booth = null, closeAfter = true } = {},
+    { withImage = true, closeAfter = true } = {},
   ) => {
     if (saved?.emotion) setDiaryEmotion(getDiaryEmotionLabel(saved.emotion) ?? null)
 
@@ -142,10 +134,6 @@ export default function DiaryForm({
 
     showToast(saveMsg, TOAST_TYPES.SUCCESS)
     setShowDepositModal(false)
-
-    if (booth) {
-      openFourCutBooth(booth.sceneUrls, booth.stripUrl)
-    }
 
     const today = new Date()
     const yesterday = new Date(today)
@@ -168,7 +156,7 @@ export default function DiaryForm({
     }
   }
 
-  /** 텍스트만 저장 (첨부 사진·4컷 데이터 유지) */
+  /** 텍스트만 저장 (첨부 사진·AI 그림 데이터 유지) */
   const saveTextOnly = async () => {
     return saveDiary(selectedDate, content, false, attachedImagesRef.current, {
       skipImageGeneration: true,
@@ -200,55 +188,34 @@ export default function DiaryForm({
     }
   }
 
-  /** AI 4컷 생성 후 저장 (첨부 사진은 그대로 유지) */
-  const saveAiFourCut = async () => {
+  /** AI 대문 그림(1컷) 생성 후 저장 (첨부 사진은 그대로 유지) */
+  const handleSaveAiCover = async () => {
     if (!content.trim()) {
       showToast('일기 내용을 입력해주세요.', TOAST_TYPES.ERROR)
       return
     }
 
-    if (hasInsufficientTokensForAiFourCut) {
+    if (hasInsufficientTokensForAiCover) {
       openDepositModal()
       return
     }
 
     setIsLoading(true)
     setError(null)
-    setIsCreatingAiFourCut(true)
-    setLiveSceneUrls([])
-    setLiveFourCutUrl(null)
-    setFourCutProgress({ done: 0, total: AI_FOUR_CUT_SCENE_COUNT, phase: 'planning' })
-    setShowFourCutModal(true)
+    setIsCreatingAiCover(true)
+    setCoverPhase('planning')
 
     try {
       const saved = await saveDiary(selectedDate, content, false, attachedImagesRef.current, {
-        mode: DIARY_MODE.AI_FOUR_CUT,
-        onFourCutProgress: (info) => {
-          setFourCutProgress({
-            done: info.done,
-            total: info.total,
-            phase: info.phase,
-          })
-          if (info.imageUrl) {
-            setLiveSceneUrls((prev) => (
-              prev.includes(info.imageUrl) ? prev : [...prev, info.imageUrl]
-            ))
-          }
-          if (info.fourCutUrl) {
-            setLiveFourCutUrl(info.fourCutUrl)
-          }
-        },
+        mode: DIARY_MODE.AI_COVER,
+        onCoverProgress: ({ phase }) => setCoverPhase(phase),
       })
       setExistingDiary(saved)
-      await runAfterDiarySaved(saved, {
-        booth: { sceneUrls: saved?.fourCutSceneUrls, stripUrl: saved?.fourCutUrl },
-        closeAfter: false,
-      })
+      await runAfterDiarySaved(saved, { closeAfter: false })
     } catch (error) {
       console.error('일기 저장 실패:', error)
       const message = error.message || '일기 저장에 실패했습니다.'
       setError(message)
-      setShowFourCutModal(false)
       if (isTokenError(message)) {
         openDepositModal()
       } else {
@@ -256,12 +223,10 @@ export default function DiaryForm({
       }
     } finally {
       setIsLoading(false)
-      setIsCreatingAiFourCut(false)
-      setFourCutProgress(null)
+      setIsCreatingAiCover(false)
+      setCoverPhase(null)
     }
   }
-
-  const handleSaveAiFourCut = () => saveAiFourCut()
 
   const handleSelectCover = async (imageUrl) => {
     if (!selectedDate || !imageUrl || isUpdatingCover) return
@@ -413,11 +378,20 @@ export default function DiaryForm({
     </div>
   )
 
+  // 예전에 만든 4컷 일기(레거시)는 장면들을 그대로 보여준다
   const fourCutScenes = existingDiary?.fourCutSceneUrls || []
   const savedPhotos = existingDiary?.attachedImages || []
-  const hasAiFourCut = Boolean(existingDiary?.fourCutUrl) || fourCutScenes.length > 0
+  const hasLegacyFourCut = Boolean(existingDiary?.fourCutUrl) || fourCutScenes.length > 0
+  // AI 대문 그림: image_url 중 첨부 사진이 아닌 것
+  const aiCoverUrl = !hasLegacyFourCut
+    && existingDiary?.imageUrl
+    && !savedPhotos.includes(existingDiary.imageUrl)
+    ? existingDiary.imageUrl
+    : null
+  const hasAiImage = hasLegacyFourCut || Boolean(aiCoverUrl)
   const currentCoverUrl =
     existingDiary?.coverImageUrl
+    || aiCoverUrl
     || fourCutScenes[0]
     || savedPhotos[0]
     || null
@@ -482,17 +456,19 @@ export default function DiaryForm({
     </div>
   )
 
-  const aiFourCutBoothAction = existingDiary?.fourCutUrl
-    ? { label: 'AI 4컷 보기', onClick: () => openFourCutBooth(fourCutScenes, existingDiary.fourCutUrl) }
+  const legacyFourCutBoothAction = existingDiary?.fourCutUrl
+    ? { label: '예전 4컷 보기', onClick: () => setShowFourCutModal(true) }
     : null
 
-  const aiFourCutCoverPicker = renderCoverPicker(
-    'AI 4컷 장면',
+  const legacyFourCutPicker = renderCoverPicker(
+    '예전 AI 4컷 장면',
     fourCutScenes,
-    [aiFourCutBoothAction].filter(Boolean),
+    [legacyFourCutBoothAction].filter(Boolean),
   )
 
-  const isBusy = isLoading || isSavingWithoutImage || isCreatingAiFourCut
+  const isAiCoverSelected = Boolean(aiCoverUrl) && currentCoverUrl === aiCoverUrl
+
+  const isBusy = isLoading || isSavingWithoutImage || isCreatingAiCover
   const isUploadingPhotos = Object.keys(uploadingImages).length > 0
 
   /** 사진 첨부 영역: 첨부하면 자동 저장, 클릭해서 대표 사진 선택 */
@@ -578,41 +554,65 @@ export default function DiaryForm({
     </section>
   )
 
-  /** AI 4컷 영역: 생성 버튼·진행 상태·장면(대표 선택) */
-  const aiFourCutSection = (
+  /** AI 대문 그림 영역: 생성 버튼·진행 상태·그림(대문 지정) */
+  const aiCoverSection = (
     <section className="rounded-xl border-2 border-amber-100 bg-white/70 p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-semibold text-gray-700 font-sans">🎨 AI 4컷</h3>
+        <h3 className="text-base font-semibold text-gray-700 font-sans">🎨 AI 대문 그림</h3>
         <button
           type="button"
-          onClick={handleSaveAiFourCut}
-          disabled={isBusy || !content.trim() || hasInsufficientTokensForAiFourCut}
+          onClick={handleSaveAiCover}
+          disabled={isBusy || !content.trim() || hasInsufficientTokensForAiCover}
           className="px-3 py-1.5 bg-green-400 text-white rounded-lg hover:bg-green-500 transition-colors text-sm font-medium font-sans disabled:opacity-50"
         >
-          {isCreatingAiFourCut
+          {isCreatingAiCover
             ? '생성 중...'
-            : hasAiFourCut
-              ? `다시 만들기 (${aiFourCutCost}토큰)`
-              : `만들기 (${aiFourCutCost}토큰)`}
+            : hasAiImage
+              ? `다시 그리기 (${aiCoverCost}토큰)`
+              : `그리기 (${aiCoverCost}토큰)`}
         </button>
       </div>
       <p className="text-xs text-amber-800 font-sans">
-        일기를 4장면으로 요약해 그림으로 만들고 일기와 함께 저장합니다.
+        일기 하루를 한 장면으로 요약해 그림 1장으로 만들고, 달력 대문으로 사용합니다.
       </p>
 
-      {isCreatingAiFourCut && !showFourCutModal && (
+      {isCreatingAiCover && (
         <div className="flex items-center gap-2 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-900 font-sans">
           <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-green-500" />
-          <span>
-            AI 4컷 생성 중
-            {fourCutProgress ? ` (${fourCutProgress.done}/${fourCutProgress.total})` : '...'}
-          </span>
+          <span>{COVER_PHASE_LABEL[coverPhase] || 'AI 그림 생성 중'}...</span>
         </div>
       )}
 
-      {hasInsufficientTokensForAiFourCut && (
+      {aiCoverUrl && (
+        <button
+          type="button"
+          disabled={isUpdatingCover || isCreatingAiCover}
+          onClick={() => handleSelectCover(aiCoverUrl)}
+          className={`relative block w-full overflow-hidden rounded-lg border-2 transition-all ${
+            isAiCoverSelected
+              ? 'border-green-500 ring-2 ring-green-300'
+              : 'border-gray-200 hover:border-green-300'
+          } disabled:opacity-60`}
+          title="대문으로 지정"
+        >
+          <img
+            src={aiCoverUrl}
+            alt="AI 대문 그림"
+            className="aspect-square w-full object-cover"
+          />
+          <span
+            className={`absolute bottom-2 left-2 rounded px-2 py-0.5 text-xs font-semibold text-white ${
+              isAiCoverSelected ? 'bg-green-600' : 'bg-stone-700/80'
+            }`}
+          >
+            {isAiCoverSelected ? '대문' : '눌러서 대문으로'}
+          </span>
+        </button>
+      )}
+
+      {hasInsufficientTokensForAiCover && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 font-sans">
-          <p className="font-semibold">토큰이 부족합니다. (필요 {aiFourCutCost}개)</p>
+          <p className="font-semibold">토큰이 부족합니다. (필요 {aiCoverCost}개)</p>
           <button
             type="button"
             onClick={openDepositModal}
@@ -623,7 +623,7 @@ export default function DiaryForm({
         </div>
       )}
 
-      {aiFourCutCoverPicker}
+      {legacyFourCutPicker}
 
       {diaryEmotion && (
         <p className="text-sm text-gray-500 font-sans">
@@ -658,7 +658,7 @@ export default function DiaryForm({
 
         <div className="grid gap-4 md:grid-cols-2">
           {photoSection}
-          {aiFourCutSection}
+          {aiCoverSection}
         </div>
 
         {error && (
@@ -698,22 +698,16 @@ export default function DiaryForm({
     />
   )
 
-  const fourCutModal = (
+  // 레거시 4컷 일기 보기 전용
+  const fourCutModal = hasLegacyFourCut && (
     <FourCutDispenserModal
       isOpen={showFourCutModal}
-      sceneUrls={
-        liveSceneUrls.length > 0
-          ? liveSceneUrls
-          : (existingDiary?.fourCutSceneUrls || [])
-      }
-      fourCutUrl={liveFourCutUrl || existingDiary?.fourCutUrl || null}
-      isGenerating={isCreatingAiFourCut}
-      progress={fourCutProgress}
+      sceneUrls={fourCutScenes}
+      fourCutUrl={existingDiary?.fourCutUrl || null}
+      isGenerating={false}
+      progress={null}
       dateLabel={selectedDate || ''}
-      onClose={() => {
-        if (isCreatingAiFourCut) return
-        setShowFourCutModal(false)
-      }}
+      onClose={() => setShowFourCutModal(false)}
     />
   )
 

@@ -413,12 +413,12 @@ export default function DiaryCalendar({ onDateClick, initialDate = null }) {
                         onClick={() => setShowFourCutModal(true)}
                         className="rounded-lg bg-stone-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-stone-700"
                       >
-                        AI 4컷 보기
+                        예전 4컷 보기
                       </button>
                     )}
                   </div>
                   <p className="mb-3 text-xs text-gray-500 font-sans">
-                    달력에 보일 대표 사진을 골라 주세요. (AI 4컷 장면 + 첨부 사진)
+                    달력에 보일 대표 사진을 골라 주세요. (AI 그림 + 첨부 사진)
                   </p>
                   <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                     {coverCandidates.map((url, index) => {

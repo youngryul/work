@@ -1,15 +1,14 @@
 import { supabase } from '../config/supabase.js'
 import {
-  assertSufficientTokensForFourCutGeneration,
-  consumeTokensForFourCutGeneration,
+  assertSufficientTokensForDiaryCover,
+  consumeTokensForDiaryCover,
 } from './aiTokenService.js'
-import { generateDiaryFourCutScenes } from './freeImageService.js'
-import { uploadImageFromUrl, uploadImageBlob } from './imageService.js'
+import { generateDiaryCoverImage } from './freeImageService.js'
+import { uploadImageFromUrl } from './imageService.js'
 import { getCurrentUserId } from '../utils/authHelper.js'
 import { awardJellyForDiaryWrite } from './jellyService.js'
-import { composeFourCutStrip } from '../utils/fourCutComposer.js'
 import { DIARY_COVER_CANDIDATE_MAX, DIARY_MODE } from '../constants/diaryModes.js'
-import { AI_FOUR_CUT_TOKEN_COST } from '../constants/aiTokenSettings.js'
+import { AI_DIARY_COVER_TOKEN_COST } from '../constants/aiTokenSettings.js'
 
 /**
  * 일기 서비스
@@ -45,7 +44,7 @@ function normalizeDiaryRow(data) {
 }
 
 /**
- * 달력 대문 후보 (AI 4컷 장면·스트립 + 첨부 사진)
+ * 달력 대문 후보 (AI 대문 그림 + 첨부 사진, 레거시 4컷 장면·스트립 포함)
  * @param {object|null} diary
  * @returns {string[]}
  */
@@ -80,28 +79,15 @@ export function getDiaryThumbUrl(diary) {
 }
 
 /**
- * 이미지 URL들로 4컷 스트립을 만들어 Storage에 업로드
- * @param {string[]} imageUrls
- * @param {string} date
- * @returns {Promise<string>}
- */
-export async function uploadFourCutStrip(imageUrls, date) {
-  const blob = await composeFourCutStrip(imageUrls, { dateLabel: date })
-  const fileName = `${date}-fourcut-${Date.now()}.png`
-  // uploadImage prepends folder/, so pass file as File with path via uploadImageBlob
-  return uploadImageBlob(blob, 'diaries', fileName)
-}
-
-/**
  * 일기 저장
  * @param {string} date
  * @param {string} content
- * @param {boolean} _regenerateImage - 미사용 (AI 1컷 기능 제거)
+ * @param {boolean} _regenerateImage - 미사용 (mode로 대체)
  * @param {Array<string>} attachedImages - 첨부 사진
  * @param {{
  *   skipImageGeneration?: boolean,
  *   mode?: string,
- *   onFourCutProgress?: (info: { done: number, total: number, imageUrl?: string, fourCutUrl?: string }) => void,
+ *   onCoverProgress?: (info: { phase: 'planning'|'drawing'|'saving' }) => void,
  * }} [options]
  */
 export async function saveDiary(
@@ -114,7 +100,7 @@ export async function saveDiary(
   const {
     skipImageGeneration = false,
     mode = DIARY_MODE.NORMAL,
-    onFourCutProgress,
+    onCoverProgress,
   } = options
   const userId = await getCurrentUserId()
   if (!userId) {
@@ -134,55 +120,46 @@ export async function saveDiary(
     let tokensConsumedCount = 0
     let tokensUsed = 0
 
-    if (mode === DIARY_MODE.AI_FOUR_CUT && !skipImageGeneration) {
-      await assertSufficientTokensForFourCutGeneration()
-      const permanentSceneUrls = []
+    // 새 AI 대문 그림을 만들면 예전 4컷 데이터는 비운다 (구 그림과 새 그림이 섞여 보이지 않도록)
+    let clearLegacyFourCut = false
 
-      const scenes = await generateDiaryFourCutScenes(content, {
-        onProgress: async ({ done, total, imageUrl: tempUrl, phase }) => {
-          if (!tempUrl) {
-            onFourCutProgress?.({ done, total, phase })
-            return
-          }
-          let permanent = tempUrl
-          try {
-            const uploaded = await uploadImageFromUrl(
-              tempUrl,
-              'diaries',
-              `${date}-scene${permanentSceneUrls.length + 1}-${Date.now()}.png`,
-            )
-            if (uploaded) permanent = uploaded
-          } catch {
-            // 임시 URL 유지
-          }
-          permanentSceneUrls.push(permanent)
-          onFourCutProgress?.({
-            done: permanentSceneUrls.length,
-            total,
-            imageUrl: permanent,
-            phase: phase || 'generating',
-          })
-        },
+    if (mode === DIARY_MODE.AI_COVER && !skipImageGeneration) {
+      await assertSufficientTokensForDiaryCover()
+
+      const cover = await generateDiaryCoverImage(content, {
+        onProgress: ({ phase }) => onCoverProgress?.({ phase }),
       })
 
-      emotion = scenes.emotion
-      imagePrompt = scenes.prompts.join('\n---\n')
-      fourCutSceneUrls = permanentSceneUrls.length > 0 ? permanentSceneUrls : scenes.imageUrls
-      fourCutUrl = await uploadFourCutStrip(fourCutSceneUrls, date)
-      imageUrl = fourCutSceneUrls[0] || fourCutUrl
-      // 대문이 없거나 이전 AI 4컷 이미지였다면 새 장면으로 교체 (첨부 사진을 대문으로 골랐다면 유지)
+      onCoverProgress?.({ phase: 'saving' })
+      let permanentUrl = cover.imageUrl
+      try {
+        // Edge Function이 WebP로 생성하므로 확장자도 맞춘다
+        const uploaded = await uploadImageFromUrl(
+          cover.imageUrl,
+          'diaries',
+          `${date}-cover-${Date.now()}.webp`,
+        )
+        if (uploaded) permanentUrl = uploaded
+      } catch {
+        // 업로드 실패 시 임시 URL 유지
+      }
+
+      // 대문이 없거나 이전 AI 그림(4컷 포함)이었다면 새 그림으로 교체 (첨부 사진을 대문으로 골랐다면 유지)
       const previousAiUrls = [...(existing?.fourCutSceneUrls || []), existing?.fourCutUrl, existing?.imageUrl]
       if (!coverImageUrl || previousAiUrls.includes(coverImageUrl)) {
-        coverImageUrl = fourCutSceneUrls[0] || fourCutUrl
+        coverImageUrl = permanentUrl
       }
-      onFourCutProgress?.({
-        done: fourCutSceneUrls.length,
-        total: fourCutSceneUrls.length,
-        fourCutUrl,
-      })
-      remainingBalance = await consumeTokensForFourCutGeneration()
+
+      emotion = cover.emotion
+      imagePrompt = cover.prompt
+      imageUrl = permanentUrl
+      fourCutUrl = null
+      fourCutSceneUrls = []
+      clearLegacyFourCut = true
+
+      remainingBalance = await consumeTokensForDiaryCover()
       tokensConsumedCount = 1
-      tokensUsed = AI_FOUR_CUT_TOKEN_COST
+      tokensUsed = AI_DIARY_COVER_TOKEN_COST
     }
 
     const upsertData = {
@@ -196,7 +173,7 @@ export async function saveDiary(
     if (imageUrl !== null) upsertData.image_url = imageUrl
     if (imagePrompt !== null) upsertData.image_prompt = imagePrompt
     if (emotion !== null) upsertData.emotion = emotion
-    if (fourCutUrl !== null) upsertData.four_cut_url = fourCutUrl
+    if (fourCutUrl !== null || clearLegacyFourCut) upsertData.four_cut_url = fourCutUrl
     if (fourCutSceneUrls) upsertData.four_cut_scene_urls = fourCutSceneUrls
     if (coverImageUrl !== null) upsertData.cover_image_url = coverImageUrl
 

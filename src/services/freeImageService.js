@@ -2,10 +2,8 @@
  * 감정 일기 이미지 생성 서비스
  * Supabase Edge Function을 통해 OpenAI 모델을 사용하여 감정 기반 이미지 생성
  */
-import { AI_FOUR_CUT_SCENE_COUNT } from '../constants/diaryModes.js'
-
 const POSILI_STYLE_FALLBACK =
-  'Consistent art style: colorful crayon colored-pencil illustration, thick black outlines, soft paper texture. Main character is always the same Posili — a golden-ochre gumdrop-shaped potato blob with black dot eyes, pink blush cheeks, a tiny pursed kissy mouth, no arms or legs (only two tiny feet nubs), identical in every panel.'
+  'Consistent art style: colorful crayon colored-pencil illustration, thick black outlines, soft paper texture. Main character is always the same Posili — a golden-ochre gumdrop-shaped potato blob with black dot eyes, pink blush cheeks, a tiny pursed kissy mouth, no arms or legs (only two tiny feet nubs), consistent in every image.'
 
 /**
  * Edge Function 공통 호출
@@ -92,7 +90,7 @@ export async function generateDiaryImageFree(diaryContent, options = {}) {
       data = await callGenerateImageFunction({ imagePrompt: options.imagePrompt })
     } else {
       const contentWithHint = options.sceneHint
-        ? `${diaryContent}\n\n[Four-cut frame focus: ${options.sceneHint}]`
+        ? `${diaryContent}\n\n[Image focus: ${options.sceneHint}]`
         : diaryContent
       data = await callGenerateImageFunction({ diaryContent: contentWithHint })
     }
@@ -114,43 +112,30 @@ export async function generateDiaryImageFree(diaryContent, options = {}) {
 }
 
 /**
- * 일기를 4컷용 시간순 4줄 요약으로 계획
+ * 일기 전체를 대문 1컷 장면으로 요약 계획
  * @param {string} diaryContent
- * @returns {Promise<{ emotion: string|null, styleLock: string, panels: Array<object> }>}
+ * @returns {Promise<{ emotion: string|null, storyline: string|null, styleLock: string, scene: object }>}
  */
-export async function planDiaryFourCut(diaryContent) {
+export async function planDiaryCover(diaryContent) {
   try {
     const data = await callGenerateImageFunction({
-      action: 'plan_four_cut',
+      action: 'plan_cover',
       diaryContent,
     })
-    if (!data?.panels?.length) {
-      throw new Error(data?.error || '4컷 요약 계획을 만들지 못했습니다.')
+    if (!data?.scene) {
+      throw new Error(data?.error || '대문 그림 계획을 만들지 못했습니다.')
     }
     return {
       emotion: data.emotion || null,
       storyline: data.storyline || null,
       styleLock: data.styleLock || POSILI_STYLE_FALLBACK,
-      panels: data.panels,
+      scene: data.scene,
     }
   } catch (error) {
-    console.error('4컷 요약 계획 오류:', error)
+    console.error('대문 그림 계획 오류:', error)
     throw mapImageError(error)
   }
 }
-
-/**
- * 4컷 패널용 최종 이미지 프롬프트
- * @param {{ styleLock: string, panels: Array<object> }} plan
- * @param {number} index
- */
-/** 기승전결 역할별 연출 지시 (패널 순서 기준) */
-const FOUR_CUT_ROLE_DIRECTION = [
-  'SETUP (beginning): establish where and when the story starts; show the situation clearly so the viewer understands the start of the day.',
-  'DEVELOPMENT (rising action): the story moves forward — something new happens or a complication appears; visibly different moment from the setup.',
-  'CLIMAX (peak moment): the most dramatic, emotional or surprising moment of the day; strongest pose, boldest angle and most energetic motion of the whole strip.',
-  'RESOLUTION (ending): the outcome of the day and how Posili feels about it; a satisfying closing image that answers the setup.',
-]
 
 /** 값이 있을 때만 "라벨: 값." 문장을 만든다 */
 function optionalLine(label, value) {
@@ -158,108 +143,66 @@ function optionalLine(label, value) {
   return text ? `${label}: ${text}.` : null
 }
 
-function buildFourCutPanelPrompt(plan, index) {
-  const panel = plan.panels[index] || {}
-  const styleLock = plan.styleLock || POSILI_STYLE_FALLBACK
+/**
+ * 대문 1컷용 최종 이미지 프롬프트
+ * @param {{ styleLock: string, storyline?: string|null, scene: object }} plan
+ */
+function buildCoverPrompt(plan) {
+  const scene = plan.scene || {}
   return [
-    styleLock,
-    `Panel ${index + 1} of 4 in a chronological photo-booth comic strip (${panel.timeLabel || 'moment'}).`,
-    optionalLine('Whole story', plan.storyline),
-    `Story role: ${FOUR_CUT_ROLE_DIRECTION[index] || 'story moment'}`,
-    `This exact moment: ${panel.summary || `Diary moment ${index + 1}`}.`,
-    `Setting: ${panel.setting || 'everyday place'}.`,
-    `Posili is in motion: ${panel.action || 'Posili living this moment'}.`,
-    optionalLine('Posili body language', panel.posiliPose),
-    optionalLine('Posili facial expression (same face design, only the emotion changes)', panel.expression),
-    optionalLine('Camera', panel.camera),
-    optionalLine('Key props and companions', panel.props),
-    optionalLine('Crayon motion effects', panel.motionCues),
-    optionalLine('Mood and lighting', panel.mood),
-    'Dynamic cartoon composition: capture the action mid-movement with squash-and-stretch energy, a clear foreground and background, and a detailed environment that tells where Posili is.',
-    'Keep Posili design, proportions, face, and crayon style identical to other panels; only pose, tilt, expression and props change.',
-    'Do not default to food, meals, books, or studying unless this beat explicitly requires it.',
-    'Show clear passage of time compared to other panels. Single clear composition, no collage, no panel borders.',
+    plan.styleLock || POSILI_STYLE_FALLBACK,
+    'A single cover illustration that sums up the whole day of a diary — the front page of the day in a calendar.',
+    optionalLine('The day in one sentence', plan.storyline),
+    `Key moment shown: ${scene.summary || 'Posili living the key moment of the day'}.`,
+    `Setting: ${scene.setting || 'everyday place'}.`,
+    `Posili: ${scene.action || 'Posili in the key moment'}.`,
+    optionalLine('Posili body language', scene.posiliPose),
+    optionalLine('Posili facial expression (same face design, only the emotion changes)', scene.expression),
+    optionalLine('Camera', scene.camera),
+    optionalLine('Key props and companions', scene.props),
+    optionalLine('Small background clues of the other events of the day', scene.dayClues),
+    optionalLine('Crayon motion effects', scene.motionCues),
+    optionalLine('Mood and lighting', scene.mood),
+    'Posili is the large, clear focal point near the center; background details support the story without clutter.',
+    'Bold simple silhouette and strong color contrast so the picture still reads as a small square thumbnail.',
+    'Do not default to food, meals, books, or studying unless the diary explicitly requires it.',
+    'One unified scene: no collage, no split panels, no comic strip, no borders.',
   ]
     .filter(Boolean)
     .join(' ')
 }
 
-const FALLBACK_SCENE_HINTS = [
-  'SETUP — beginning of the day from the diary, wide shot showing the place and situation, avoid food/books unless diary says so',
-  'DEVELOPMENT — the story moves forward, new event or complication, different setting and camera angle from frame 1',
-  'CLIMAX — emotional peak or key event, close-up or dramatic angle, Posili mid-action with crayon motion lines',
-  'RESOLUTION — ending of the day showing the outcome and feeling, consistent Posili crayon style',
-]
-
 /**
- * 일기 내용으로 AI 4컷용 장면 이미지 최대 4장 생성
- * 1) 일기 4줄 시간순 요약 2) 공통 그림체 잠금 3) 패널별 이미지 생성
+ * 일기 내용으로 대문용 AI 그림 1장 생성
+ * 1) 일기 전체를 한 장면으로 요약 2) 그림체 잠금 3) 이미지 1장 생성
+ * 계획 단계가 실패하면 일기 원문으로 바로 생성하는 경로로 폴백한다.
  * @param {string} diaryContent
- * @param {{
- *   onProgress?: (info: { done: number, total: number, imageUrl?: string, phase?: string }) => void | Promise<void>,
- * }} [options]
- * @returns {Promise<{ imageUrls: string[], prompts: string[], emotion: string|null, successCount: number, plan?: object }>}
+ * @param {{ onProgress?: (info: { phase: 'planning'|'drawing' }) => void }} [options]
+ * @returns {Promise<{ imageUrl: string, prompt: string, emotion: string|null, plan: object|null }>}
  */
-export async function generateDiaryFourCutScenes(diaryContent, options = {}) {
-  const total = AI_FOUR_CUT_SCENE_COUNT
-  const imageUrls = []
-  const prompts = []
-  let emotion = null
+export async function generateDiaryCoverImage(diaryContent, options = {}) {
   let plan = null
-
-  await options.onProgress?.({ done: 0, total, phase: 'planning' })
+  options.onProgress?.({ phase: 'planning' })
 
   try {
-    plan = await planDiaryFourCut(diaryContent)
-    emotion = plan.emotion
+    plan = await planDiaryCover(diaryContent)
   } catch (err) {
-    console.warn('4컷 요약 계획 실패, 힌트 폴백 사용:', err)
+    console.warn('대문 그림 계획 실패, 일기 원문으로 생성:', err)
   }
 
-  for (let i = 0; i < total; i += 1) {
-    let latestUrl
-    try {
-      let result
-      if (plan?.panels?.[i]) {
-        const imagePrompt = buildFourCutPanelPrompt(plan, i)
-        result = await generateDiaryImageFree(diaryContent, { imagePrompt })
-        if (result?.prompt) prompts.push(result.prompt)
-        else prompts.push(imagePrompt)
-      } else {
-        result = await generateDiaryImageFree(diaryContent, {
-          sceneHint: `Frame ${i + 1} of 4 — ${FALLBACK_SCENE_HINTS[i]}. Same Posili crayon style in every frame.`,
-        })
-        if (result?.prompt) prompts.push(result.prompt)
-      }
+  options.onProgress?.({ phase: 'drawing' })
 
-      if (result?.imageUrl) {
-        imageUrls.push(result.imageUrl)
-        latestUrl = result.imageUrl
-        if (!emotion && result.emotion) emotion = result.emotion
-      }
-    } catch (err) {
-      console.error(`AI 4컷 ${i + 1}번째 장면 생성 실패:`, err)
-      if (imageUrls.length === 0 && i === total - 1) {
-        throw err
-      }
-    }
-    await options.onProgress?.({
-      done: i + 1,
-      total,
-      imageUrl: latestUrl,
-      phase: 'generating',
+  const imagePrompt = plan ? buildCoverPrompt(plan) : null
+  const result = imagePrompt
+    ? await generateDiaryImageFree(diaryContent, { imagePrompt })
+    : await generateDiaryImageFree(diaryContent, {
+      sceneHint: 'one cover illustration that summarizes the whole day, Posili as the clear focal point',
     })
-  }
-
-  if (imageUrls.length === 0) {
-    throw new Error('AI 4컷 이미지를 하나도 생성하지 못했습니다.')
-  }
 
   return {
-    imageUrls,
-    prompts,
-    emotion,
-    successCount: imageUrls.length,
+    imageUrl: result.imageUrl,
+    prompt: result.prompt || imagePrompt || '',
+    emotion: plan?.emotion || result.emotion || null,
     plan,
   }
 }
