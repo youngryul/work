@@ -2,6 +2,7 @@ import { supabase } from '../config/supabase.js'
 import { getCurrentUserId } from '../utils/authHelper.js'
 import { createTask, getBacklogTasks } from './taskService.js'
 import { DAY_SECTIONS } from '../constants/annualReview.js'
+import { SYSTEM_CATEGORY_DAILY } from '../constants/categories.js'
 
 /**
  * 연간 회고록 데이터 조회
@@ -155,7 +156,7 @@ export async function addAnnualReviewStepsToBacklog(year) {
       skipped += 1
       continue
     }
-    await createTask(title, null, false, {
+    await createTask(title, SYSTEM_CATEGORY_DAILY, false, {
       memo: `${info.description}\n연간 회고 화면에서 "이영률 AI와 회고 채우기"로 대화하며 채워 보세요.`,
     })
     created += 1
