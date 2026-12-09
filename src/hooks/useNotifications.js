@@ -1,14 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '../contexts/AuthContext.jsx'
-import { hasSummaryReminderToday } from '../services/summaryReminderService.js'
 import { getNotificationSettings } from '../services/notificationSettingsService.js'
 import { getPendingTokenPurchaseRequestCount } from '../services/aiTokenPurchaseService.js'
-import {
-  shouldShowWeeklyReminder,
-  shouldShowMonthlyReminder,
-  getLastWeekInfo,
-  getLastMonthInfo,
-} from '../utils/summaryReminder.js'
 import {
   fetchBacklogStaleReminderPayload,
   hasBacklogStaleReminderToday,
@@ -27,18 +20,6 @@ const CLOSED_MONTHLY_GOAL_REMINDER = { isOpen: false, payload: null }
 export function useNotifications() {
   const { user, userRole } = useAuth()
   const canUseNotifications = userRole === 'admin' || userRole === 'superuser'
-  const [weeklySummaryReminder, setWeeklySummaryReminder] = useState({
-    isOpen: false,
-    period: '',
-    weekStart: null,
-    weekEnd: null,
-  })
-  const [monthlySummaryReminder, setMonthlySummaryReminder] = useState({
-    isOpen: false,
-    period: '',
-    year: null,
-    month: null,
-  })
   const [purchaseRequestReminder, setPurchaseRequestReminder] = useState({
     isOpen: false,
     count: 0,
@@ -54,8 +35,6 @@ export function useNotifications() {
 
   const checkNotifications = useCallback(async () => {
     if (!user || !canUseNotifications) {
-      setWeeklySummaryReminder({ isOpen: false, period: '', weekStart: null, weekEnd: null })
-      setMonthlySummaryReminder({ isOpen: false, period: '', year: null, month: null })
       setPurchaseRequestReminder({ isOpen: false, count: 0 })
       setBacklogStaleReminder({ isOpen: false, tasks: [], message: '' })
       setMonthlyGoalReminder(CLOSED_MONTHLY_GOAL_REMINDER)
@@ -71,36 +50,6 @@ export function useNotifications() {
       }
 
       const notificationSettings = await getNotificationSettings()
-
-      if (notificationSettings.weeklySummaryEnabled) {
-        const alreadyShownWeekly = await hasSummaryReminderToday('weekly', user.id)
-        if (!alreadyShownWeekly && (await shouldShowWeeklyReminder())) {
-          const lastWeek = getLastWeekInfo()
-          setWeeklySummaryReminder({
-            isOpen: true,
-            period: lastWeek.period,
-            weekStart: lastWeek.weekStart,
-            weekEnd: lastWeek.weekEnd,
-          })
-        }
-      } else {
-        setWeeklySummaryReminder({ isOpen: false, period: '', weekStart: null, weekEnd: null })
-      }
-
-      if (notificationSettings.monthlySummaryEnabled) {
-        const alreadyShownMonthly = await hasSummaryReminderToday('monthly', user.id)
-        if (!alreadyShownMonthly && (await shouldShowMonthlyReminder())) {
-          const lastMonth = getLastMonthInfo()
-          setMonthlySummaryReminder({
-            isOpen: true,
-            period: lastMonth.period,
-            year: lastMonth.year,
-            month: lastMonth.month,
-          })
-        }
-      } else {
-        setMonthlySummaryReminder({ isOpen: false, period: '', year: null, month: null })
-      }
 
       const alreadyShownBacklogStale = await hasBacklogStaleReminderToday(user.id)
       if (notificationSettings.backlogStaleEnabled && !alreadyShownBacklogStale) {
@@ -145,8 +94,6 @@ export function useNotifications() {
 
   useEffect(() => {
     if (!user || !canUseNotifications) {
-      setWeeklySummaryReminder({ isOpen: false, period: '', weekStart: null, weekEnd: null })
-      setMonthlySummaryReminder({ isOpen: false, period: '', year: null, month: null })
       setPurchaseRequestReminder({ isOpen: false, count: 0 })
       setBacklogStaleReminder({ isOpen: false, tasks: [], message: '' })
       setMonthlyGoalReminder(CLOSED_MONTHLY_GOAL_REMINDER)
@@ -160,14 +107,10 @@ export function useNotifications() {
   }, [user?.id, canUseNotifications, checkNotifications])
 
   return {
-    weeklySummaryReminder,
-    monthlySummaryReminder,
     purchaseRequestReminder,
     backlogStaleReminder,
     monthlyGoalReminder,
     isLoading,
-    setWeeklySummaryReminder,
-    setMonthlySummaryReminder,
     setPurchaseRequestReminder,
     setBacklogStaleReminder,
     setMonthlyGoalReminder,

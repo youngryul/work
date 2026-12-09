@@ -142,9 +142,7 @@ export const ROLE_MENU_CONFIG_GROUPS = [
       'domestic-travel',
       'travel-itinerary',
       'travel-album',
-      'review-menu',
       'review',
-      'review-2026',
     ],
   },
   {

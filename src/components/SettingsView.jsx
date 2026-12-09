@@ -115,42 +115,6 @@ export default function SettingsView({ currentTheme = 'posily', onThemeChange })
           <h2 className="text-2xl font-bold text-gray-800 mb-6">알림 설정</h2>
 
           <div className="space-y-4">
-          {/* 주간 요약 알림 */}
-          <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-            <div className="flex-1">
-              <h3 className="text-lg font-semibold text-gray-800 mb-1">주간 요약 알림</h3>
-              <p className="text-sm text-gray-600">주간 업무/일기 요약 생성을 알려줍니다</p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.weeklySummaryEnabled}
-                onChange={() => handleToggle('weeklySummaryEnabled')}
-                disabled={isSaving}
-                className="sr-only peer"
-              />
-              <div className="w-14 h-7 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[4px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
-
-          {/* 월간 요약 알림 */}
-          <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-            <div className="flex-1">
-              <h3 className="text-lg font-semibold text-gray-800 mb-1">월간 요약 알림</h3>
-              <p className="text-sm text-gray-600">월간 업무/일기 요약 생성을 알려줍니다</p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={settings.monthlySummaryEnabled}
-                onChange={() => handleToggle('monthlySummaryEnabled')}
-                disabled={isSaving}
-                className="sr-only peer"
-              />
-              <div className="w-14 h-7 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[4px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-blue-600"></div>
-            </label>
-          </div>
-
           {/* 백로그 알림 */}
           <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
             <div className="flex-1">

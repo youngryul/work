@@ -1,7 +1,4 @@
 import { useState, useEffect } from 'react'
-import { createTask } from '../services/taskService.js'
-import { SYSTEM_CATEGORY_DAILY } from '../constants/categories.js'
-import { markSummaryReminderShown } from '../services/summaryReminderService.js'
 import { markBacklogStaleReminderShown } from '../services/backlogStaleReminderService.js'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { showToast, TOAST_TYPES } from './Toast.jsx'
@@ -10,8 +7,6 @@ import { showToast, TOAST_TYPES } from './Toast.jsx'
  * 알림 타입 정의
  */
 export const NOTIFICATION_TYPES = {
-  WEEKLY_SUMMARY: 'weekly_summary',
-  MONTHLY_SUMMARY: 'monthly_summary',
   PURCHASE_REQUEST: 'purchase_request',
   BACKLOG_STALE: 'backlog_stale',
   MONTHLY_GOAL: 'monthly_goal',
@@ -22,15 +17,9 @@ export const NOTIFICATION_TYPES = {
  * 오른쪽 하단에 알림 버튼과 알림 목록을 표시
  */
 export default function NotificationCenter({
-  weeklySummaryReminder,
-  monthlySummaryReminder,
   purchaseRequestReminder,
   backlogStaleReminder,
   monthlyGoalReminder,
-  onWeeklySummaryGenerate,
-  onMonthlySummaryGenerate,
-  onWeeklySummaryClose,
-  onMonthlySummaryClose,
   onPurchaseRequestOpen,
   onPurchaseRequestClose,
   onBacklogStaleOpen,
@@ -45,15 +34,11 @@ export default function NotificationCenter({
   // 알림 개수 계산
   useEffect(() => {
     let count = 0
-    if (weeklySummaryReminder?.isOpen) count++
-    if (monthlySummaryReminder?.isOpen) count++
     if (purchaseRequestReminder?.isOpen) count++
     if (backlogStaleReminder?.isOpen) count++
     if (monthlyGoalReminder?.isOpen) count++
     setUnreadCount(count)
   }, [
-    weeklySummaryReminder?.isOpen,
-    monthlySummaryReminder?.isOpen,
     purchaseRequestReminder?.isOpen,
     backlogStaleReminder?.isOpen,
     monthlyGoalReminder?.isOpen,
@@ -80,7 +65,7 @@ export default function NotificationCenter({
 
   return (
     <>
-      {/* 알림 버튼 (플로팅 버튼) - SummaryQuickAction 위에 배치 - 알림이 있을 때만 표시 */}
+      {/* 알림 버튼 (플로팅 버튼) - 알림이 있을 때만 표시 */}
       {hasNotifications && (
         <button
           onClick={toggleNotifications}
@@ -141,142 +126,6 @@ export default function NotificationCenter({
                 </div>
               ) : (
                 <div className="divide-y divide-gray-100">
-                  {/* 주간 요약 알림 */}
-                  {weeklySummaryReminder?.isOpen && (
-                    <div className="p-4 hover:bg-gray-50 transition-colors">
-                      <div className="flex items-start gap-3">
-                        <div className="w-2 h-2 bg-green-500 rounded-full mt-2 flex-shrink-0" />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-semibold text-gray-800 font-sans mb-1">
-                            주간 업무/일기 요약을 생성하세요
-                          </p>
-                          <p className="text-xs text-gray-600 font-sans mb-3">
-                            {weeklySummaryReminder.period}의 업무일지와 일기를 정리하여 요약을 생성해주세요.
-                          </p>
-                          <div className="flex gap-2">
-                            <button
-                              onClick={async () => {
-                                // 리마인더 표시 기록
-                                try {
-                                  await markSummaryReminderShown('weekly')
-                                } catch (error) {
-                                  console.error('리마인더 기록 실패:', error)
-                                }
-                                // 알림 닫기
-                                if (onWeeklySummaryClose) {
-                                  onWeeklySummaryClose()
-                                }
-                                // 요약 생성 페이지로 이동
-                                onWeeklySummaryGenerate()
-                                handleClose()
-                              }}
-                              className="px-3 py-1.5 bg-green-500 text-white text-xs rounded-lg hover:bg-green-700 transition-colors font-sans"
-                            >
-                              지금 생성하기
-                            </button>
-                            <button
-                              onClick={async () => {
-                                try {
-                                  await createTask(
-                                    `주간 업무/일기 요약 생성 (${weeklySummaryReminder.period})`,
-                                    SYSTEM_CATEGORY_DAILY,
-                                    true
-                                  )
-                                  // 리마인더 표시 기록
-                                  await markSummaryReminderShown('weekly')
-                                  if (onWeeklySummaryClose) {
-                                    onWeeklySummaryClose()
-                                  }
-                                  handleClose()
-                                  // 오늘 할일 화면 새로고침
-                                  window.dispatchEvent(new CustomEvent('refreshTodayTasks'))
-                                  // 알림 상태 새로고침
-                                  setTimeout(() => {
-                                    window.dispatchEvent(new CustomEvent('refreshNotifications'))
-                                  }, 500)
-                                } catch (error) {
-                                  console.error('할 일 추가 실패:', error)
-                                  showToast('할 일 추가에 실패했습니다.', TOAST_TYPES.ERROR)
-                                }
-                              }}
-                              className="px-3 py-1.5 border border-gray-300 text-gray-700 text-xs rounded-lg hover:bg-gray-50 transition-colors font-sans"
-                            >
-                              나중에
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* 월간 요약 알림 */}
-                  {monthlySummaryReminder?.isOpen && (
-                    <div className="p-4 hover:bg-gray-50 transition-colors">
-                      <div className="flex items-start gap-3">
-                        <div className="w-2 h-2 bg-green-500 rounded-full mt-2 flex-shrink-0" />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-semibold text-gray-800 font-sans mb-1">
-                            월간 업무/일기 요약을 생성하세요
-                          </p>
-                          <p className="text-xs text-gray-600 font-sans mb-3">
-                            {monthlySummaryReminder.period}의 업무일지와 일기를 정리하여 요약을 생성해주세요.
-                          </p>
-                          <div className="flex gap-2">
-                            <button
-                              onClick={async () => {
-                                // 리마인더 표시 기록
-                                try {
-                                  await markSummaryReminderShown('monthly')
-                                } catch (error) {
-                                  console.error('리마인더 기록 실패:', error)
-                                }
-                                // 알림 닫기
-                                if (onMonthlySummaryClose) {
-                                  onMonthlySummaryClose()
-                                }
-                                // 요약 생성 페이지로 이동
-                                onMonthlySummaryGenerate()
-                                handleClose()
-                              }}
-                              className="px-3 py-1.5 bg-green-500 text-white text-xs rounded-lg hover:bg-green-700 transition-colors font-sans"
-                            >
-                              지금 생성하기
-                            </button>
-                            <button
-                              onClick={async () => {
-                                try {
-                                  await createTask(
-                                    `월간 업무/일기 요약 생성 (${monthlySummaryReminder.period})`,
-                                    SYSTEM_CATEGORY_DAILY,
-                                    true
-                                  )
-                                  // 리마인더 표시 기록
-                                  await markSummaryReminderShown('monthly')
-                                  if (onMonthlySummaryClose) {
-                                    onMonthlySummaryClose()
-                                  }
-                                  handleClose()
-                                  // 오늘 할일 화면 새로고침
-                                  window.dispatchEvent(new CustomEvent('refreshTodayTasks'))
-                                  // 알림 상태 새로고침
-                                  setTimeout(() => {
-                                    window.dispatchEvent(new CustomEvent('refreshNotifications'))
-                                  }, 500)
-                                } catch (error) {
-                                  console.error('할 일 추가 실패:', error)
-                                  showToast('할 일 추가에 실패했습니다.', TOAST_TYPES.ERROR)
-                                }
-                              }}
-                              className="px-3 py-1.5 border border-gray-300 text-gray-700 text-xs rounded-lg hover:bg-gray-50 transition-colors font-sans"
-                            >
-                              나중에
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
                   {/* 월별 목표 10일 점검 알림 */}
                   {monthlyGoalReminder?.isOpen && monthlyGoalReminder.payload && (
                     <div className="p-4 hover:bg-gray-50 transition-colors">

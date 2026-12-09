@@ -36,6 +36,8 @@ export default function AnnualReviewInterview({
   const [input, setInput] = useState('')
   const [isSending, setIsSending] = useState(false)
   const [pendingUserText, setPendingUserText] = useState(null)
+  // 요약 없는 달을 AI가 요약하는 진행 상황 { done, total }
+  const [summaryProgress, setSummaryProgress] = useState(null)
   // 근거 자료는 연도별로 한 번만 만든다
   const evidenceRef = useRef({ year: null, data: null })
   const listRef = useRef(null)
@@ -50,9 +52,15 @@ export default function AnnualReviewInterview({
     if (evidenceRef.current.year === year && evidenceRef.current.data) {
       return evidenceRef.current.data
     }
-    const data = await buildReviewEvidence(year)
-    evidenceRef.current = { year, data }
-    return data
+    try {
+      const data = await buildReviewEvidence(year, {
+        onProgress: ({ done, total }) => setSummaryProgress({ done, total }),
+      })
+      evidenceRef.current = { year, data }
+      return data
+    } finally {
+      setSummaryProgress(null)
+    }
   }
 
   /**
@@ -150,7 +158,7 @@ export default function AnnualReviewInterview({
                 인터뷰 시작하기
               </button>
               <p className="mt-2 text-xs text-violet-700 font-sans">
-                작년 회고·월별 일기 요약·통계를 읽고 첫 질문을 드릴게요.
+                작년 회고·월별 일기·통계를 읽고 첫 질문을 드릴게요. 요약이 없는 달은 AI가 먼저 정리해 저장해요.
               </p>
             </div>
           ) : (
@@ -216,7 +224,13 @@ export default function AnnualReviewInterview({
                 {isSending && (
                   <div className="flex items-center gap-2 text-sm text-violet-700 font-sans">
                     <div className="h-4 w-4 animate-spin rounded-full border-b-2 border-violet-500" />
-                    <span>{messages.length === 0 ? '1년치 기록을 읽는 중...' : '생각하는 중...'}</span>
+                    <span>
+                      {summaryProgress
+                        ? `요약이 없는 달의 일기를 정리하는 중 (${summaryProgress.done}/${summaryProgress.total})... 처음 한 번만 걸려요`
+                        : messages.length === 0 || !evidenceRef.current.data
+                          ? '1년치 기록을 읽는 중...'
+                          : '생각하는 중...'}
+                    </span>
                   </div>
                 )}
               </div>

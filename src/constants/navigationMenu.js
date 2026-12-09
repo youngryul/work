@@ -71,15 +71,9 @@ const LIFE_MENU_ITEMS = [
       { id: 'travel-album', label: '여행 앨범', icon: '📸' },
     ],
   },
-  {
-    id: 'review-menu',
-    label: '회고',
-    icon: '📝',
-    children: [
-      { id: 'review', label: '2025 회고', icon: '📊' },
-      { id: 'review-2026', label: '2026 회고', icon: '🖊️' },
-    ],
-  },
+  // 연간 회고 (연도 선택·AI 인터뷰). 주간/월간 일기 요약 화면(review-2026)은 메뉴에서 빼고
+  // 알림·빠른 실행에서만 연다 — 월간 요약은 AI 회고 인터뷰의 근거로 계속 쓰인다
+  { id: 'review', label: '회고', icon: '📝' },
 ]
 
 /** 포실이·놀이 */

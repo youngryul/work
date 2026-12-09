@@ -14,7 +14,6 @@ import NotebookView from './components/notebook/NotebookView.jsx'
 import PaperNotesView from './components/paper/PaperNotesView.jsx'
 import CalendarView from './components/CalendarView.jsx'
 import AnnualReviewView from './components/AnnualReviewView.jsx'
-import Review2026View from './components/Review2026View.jsx'
 import RecordMainView from './components/RecordMainView.jsx'
 import RecordForm from './components/RecordForm.jsx'
 import MonthlyGoalHabitView, {
@@ -86,7 +85,7 @@ import {
   fetchYearEndReviewStats,
 } from './services/yearEndReviewService.js'
 import { useNotifications } from './hooks/useNotifications.js'
-import { markWeeklyReminderShown, markMonthlyReminderShown, isFirstDayOfMonth, getLastMonthInfo } from './utils/summaryReminder.js'
+import { isFirstDayOfMonth, getLastMonthInfo } from './utils/summaryReminder.js'
 import { markBacklogStaleReminderShown } from './services/backlogStaleReminderService.js'
 import {
   hasSeenMonthlyStatsPopup,
@@ -103,6 +102,7 @@ import { showToast, TOAST_TYPES } from './components/Toast.jsx'
 /** 없어진 화면 id → 대신 열 화면 (localStorage에 예전 화면이 저장돼 있을 때) */
 const REMOVED_VIEW_REDIRECTS = {
   goals: 'habit-tracker', // 2026 목표 → 월별 목표·습관
+  'review-2026': 'review', // 주간·월간 정리(구 2026 회고) → 연간 회고
 }
 
 /**
@@ -282,8 +282,6 @@ function AppContent() {
   const [editingRecord, setEditingRecord] = useState(null)
   const [sidebarOpen, setSidebarOpen] = useState(false) // 모바일 사이드바 상태
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false) // 데스크톱 사이드바 접힘 상태
-  const [review2026Tab, setReview2026Tab] = useState(null) // 2026 회고록 탭 상태
-  const [review2026Params, setReview2026Params] = useState(null) // 2026 회고록 파라미터
   const [showCategorySettingsModal, setShowCategorySettingsModal] = useState(false) // 카테고리 설정 모달 표시 여부
 
   // 연말정산(올해 돌아보기) 팝업 상태
@@ -317,13 +315,9 @@ function AppContent() {
 
   // 알림 상태 관리
   const {
-    weeklySummaryReminder,
-    monthlySummaryReminder,
     purchaseRequestReminder,
     backlogStaleReminder,
     monthlyGoalReminder,
-    setWeeklySummaryReminder,
-    setMonthlySummaryReminder,
     setPurchaseRequestReminder,
     setBacklogStaleReminder,
     setMonthlyGoalReminder,
@@ -378,60 +372,21 @@ function AppContent() {
     }
   }, [user, loading])
 
-  // 2026 회고록 네비게이션 이벤트 리스너 및 전역 함수 설정
+  // 전역 함수 설정 (다른 컴포넌트에서 직접 호출 가능) 및 알림 새로고침 이벤트 리스너
   useEffect(() => {
-    const handleNavigate = (event) => {
-      setCurrentView('review-2026')
-      setReview2026Tab(event.detail.tab)
-      setReview2026Params(event.detail)
-    }
-    
-    // 전역 함수 설정 (다른 컴포넌트에서 직접 호출 가능)
     window.setCurrentView = setCurrentView
-    window.setReview2026Tab = setReview2026Tab
-    window.setReview2026Params = setReview2026Params
     window.openCategorySettings = () => setShowCategorySettingsModal(true)
-    
-    // 알림 테스트 함수 설정
-    window.showTestNotification = (type = 'weekly') => {
-      switch (type) {
-        case 'weekly':
-          setWeeklySummaryReminder({
-            isOpen: true,
-            period: '2024년 1월 1주차',
-            weekStart: '2024-01-01',
-            weekEnd: '2024-01-07',
-          })
-          break
-        case 'monthly':
-          setMonthlySummaryReminder({
-            isOpen: true,
-            period: '2024년 1월',
-            year: 2024,
-            month: 1,
-          })
-          break
-        default:
-          console.log('사용 가능한 타입: weekly, monthly')
-      }
-    }
-    
-    // 알림 상태 새로고침 이벤트 리스너
+
     const handleRefreshNotifications = () => {
       refreshNotifications()
     }
-    
-    window.addEventListener('navigateToReview2026', handleNavigate)
+
     window.addEventListener('refreshNotifications', handleRefreshNotifications)
     return () => {
-      window.removeEventListener('navigateToReview2026', handleNavigate)
       window.removeEventListener('refreshNotifications', handleRefreshNotifications)
       delete window.setCurrentView
-      delete window.setReview2026Tab
-      delete window.setReview2026Params
-      delete window.showTestNotification
     }
-  }, [setWeeklySummaryReminder, setMonthlySummaryReminder, refreshNotifications])
+  }, [refreshNotifications])
 
   // 연말정산 팝업: 12/15 ~ 1/15 사이 첫 접속 때 한 번만 자동 표시
   useEffect(() => {
@@ -734,12 +689,6 @@ function AppContent() {
         {currentView === 'stocks' && <StockWatchView />}
         {currentView === 'my-page' && <MyPageView />}
         {currentView === 'review' && <AnnualReviewView />}
-        {currentView === 'review-2026' && (
-          <Review2026View 
-            initialTab={review2026Tab}
-            initialParams={review2026Params}
-          />
-        )}
         {currentView === 'records' && (
           <>
             {recordView === 'main' && (
@@ -867,8 +816,6 @@ function AppContent() {
       {/* 알림 센터 (모든 페이지에서 표시) */}
       {canUseNotifications && (
       <NotificationCenter
-        weeklySummaryReminder={weeklySummaryReminder}
-        monthlySummaryReminder={monthlySummaryReminder}
         purchaseRequestReminder={purchaseRequestReminder}
         backlogStaleReminder={backlogStaleReminder}
         monthlyGoalReminder={monthlyGoalReminder}
@@ -877,74 +824,6 @@ function AppContent() {
           await dismissMonthlyGoalReminder()
         }}
         onMonthlyGoalClose={dismissMonthlyGoalReminder}
-        onWeeklySummaryGenerate={async () => {
-          // 2026 회고록 페이지로 이동하고 주간 탭 열기
-          window.dispatchEvent(new CustomEvent('navigateToReview2026', { 
-            detail: { 
-              tab: 'weekly-work', 
-              weekStart: weeklySummaryReminder.weekStart, 
-              weekEnd: weeklySummaryReminder.weekEnd 
-            }
-          }))
-          // 리마인더 표시 기록 (NotificationCenter에서도 호출하지만, 확실하게 하기 위해)
-          try {
-            await markWeeklyReminderShown(user?.id)
-          } catch (error) {
-            console.error('리마인더 기록 실패:', error)
-          }
-          setWeeklySummaryReminder({ isOpen: false, period: '', weekStart: null, weekEnd: null })
-          // 알림 상태 새로고침
-          setTimeout(() => {
-            refreshNotifications()
-          }, 500)
-        }}
-        onMonthlySummaryGenerate={async () => {
-          // 2026 회고록 페이지로 이동하고 월간 탭 열기
-          window.dispatchEvent(new CustomEvent('navigateToReview2026', { 
-            detail: { 
-              tab: 'monthly-diary', 
-              year: monthlySummaryReminder.year, 
-              month: monthlySummaryReminder.month 
-            }
-          }))
-          // 리마인더 표시 기록 (NotificationCenter에서도 호출하지만, 확실하게 하기 위해)
-          try {
-            await markMonthlyReminderShown(user?.id)
-          } catch (error) {
-            console.error('리마인더 기록 실패:', error)
-          }
-          setMonthlySummaryReminder({ isOpen: false, period: '', year: null, month: null })
-          // 알림 상태 새로고침
-          setTimeout(() => {
-            refreshNotifications()
-          }, 500)
-        }}
-        onWeeklySummaryClose={async () => {
-          // 나중에 버튼 클릭 시에도 DB에 기록
-          try {
-            await markWeeklyReminderShown(user?.id)
-          } catch (error) {
-            console.error('리마인더 기록 실패:', error)
-          }
-          setWeeklySummaryReminder({ isOpen: false, period: '', weekStart: null, weekEnd: null })
-          // 알림 상태 새로고침
-          setTimeout(() => {
-            refreshNotifications()
-          }, 500)
-        }}
-        onMonthlySummaryClose={async () => {
-          // 나중에 버튼 클릭 시에도 DB에 기록
-          try {
-            await markMonthlyReminderShown(user?.id)
-          } catch (error) {
-            console.error('리마인더 기록 실패:', error)
-          }
-          setMonthlySummaryReminder({ isOpen: false, period: '', year: null, month: null })
-          // 알림 상태 새로고침
-          setTimeout(() => {
-            refreshNotifications()
-          }, 500)
-        }}
         onPurchaseRequestOpen={() => {
           setCurrentView('admin')
           setPurchaseRequestReminder({ isOpen: false, count: 0 })

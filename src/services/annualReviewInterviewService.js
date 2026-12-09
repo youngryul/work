@@ -6,6 +6,7 @@ import {
   consumeTokensForReviewInterview,
 } from './aiTokenService.js'
 import { fetchYearEndReviewStats } from './yearEndReviewService.js'
+import { saveMonthlyDiarySummary } from './workReportService.js'
 import {
   DAY_SECTIONS,
   PREV_CHECK_STATUS,
@@ -35,6 +36,79 @@ const clip = (text, max) => {
   return t.length > max ? `${t.slice(0, max)}…` : t
 }
 
+/** 월 요약에 넣을 일기 한 편 최대 글자 수 / 한 달 전체 최대 글자 수 */
+const SUMMARY_DIARY_MAX_CHARS = 600
+const SUMMARY_MONTH_MAX_CHARS = 12000
+/** 월 요약 동시 생성 수 */
+const SUMMARY_CONCURRENCY = 3
+
+const MONTH_EVIDENCE_SUMMARY_SYSTEM = `너는 사용자의 한 달치 일기를 연간 회고의 "근거 자료"로 정리하는 기록 정리가다.
+편지나 격려가 아니라, 나중에 회고할 때 기억을 되살릴 수 있는 사실 위주 요약을 쓴다.
+
+다음 순서로 한국어 평문(마크다운 없이)으로 쓴다. 전체 500~700자.
+1. 주요 사건: 날짜(M/D)와 함께 3~6개. 장소·사람·활동 등 구체적인 단어를 살린다.
+2. 감정 흐름: 한 달 동안 기분이 어떻게 변했는지, 계기가 된 일.
+3. 반복된 패턴: 자주 나온 고민·습관·컨디션 신호 (예: 야근 뒤 운동을 건너뜀).
+4. 결정·전환점: 스스로 내린 선택이나 달라진 점. 없으면 "없음".
+
+규칙: 일기에 없는 사실·날짜를 지어내지 않는다. 평가나 조언은 쓰지 않는다.`
+
+/**
+ * 한 달치 일기를 회고 근거용으로 요약 (AI)
+ * @param {number} year
+ * @param {number} month
+ * @param {Array<{ date: string, content: string, emotion?: string|null }>} diaries
+ * @returns {Promise<string>}
+ */
+async function summarizeMonthDiaries(year, month, diaries) {
+  const apiKey = await getOpenAIProxyToken()
+
+  // 일기가 많아도 요청이 너무 커지지 않게 편당·월 전체 길이를 자른다
+  let total = 0
+  const body = []
+  for (const d of diaries) {
+    const day = `${Number(d.date.slice(5, 7))}/${Number(d.date.slice(8, 10))}`
+    const line = `[${day}${d.emotion ? ` · ${d.emotion}` : ''}] ${clip(d.content, SUMMARY_DIARY_MAX_CHARS)}`
+    if (total + line.length > SUMMARY_MONTH_MAX_CHARS) break
+    body.push(line)
+    total += line.length
+  }
+
+  const response = await fetch(OPENAI_CHAT_COMPLETIONS_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: REVIEW_INTERVIEW_MODEL,
+      messages: [
+        { role: 'system', content: MONTH_EVIDENCE_SUMMARY_SYSTEM },
+        {
+          role: 'user',
+          content: `${year}년 ${month}월 일기 ${diaries.length}편입니다.\n\n${body.join('\n\n')}`,
+        },
+      ],
+      max_tokens: 900,
+      temperature: 0.3,
+    }),
+  })
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}))
+    throw new Error(errorData.error?.message || `${month}월 일기 요약에 실패했습니다.`)
+  }
+  const data = await response.json()
+  const text = data.choices?.[0]?.message?.content?.trim()
+  if (!text) throw new Error(`${month}월 일기 요약이 비어 있습니다.`)
+  return text
+}
+
+/** 그 달이 이미 끝났는지 (끝난 달만 요약을 저장해 두고, 진행 중인 달은 매번 새로 요약) */
+function isMonthFinished(year, month, now = new Date()) {
+  return new Date(year, month, 1) <= now
+}
+
 /** 배열에서 고르게 n개 뽑기 */
 function pickEvenly(list, n) {
   if (list.length <= n) return list
@@ -59,12 +133,14 @@ export function setByPath(obj, path, value) {
 
 /**
  * 1년치 근거 자료를 텍스트로 압축
- * - 월별 일기 요약이 있으면 사용, 없으면 그 달 일기에서 첫 문장을 고르게 발췌
+ * - 월별 일기 요약이 있으면 사용, 없으면 AI가 그 달 일기를 요약 (끝난 달은 저장해 다음부터 재사용)
+ * - 요약에 실패한 달은 일기 첫 문장을 고르게 발췌
  * - 할 일·집중 시간·일기 통계
  * @param {number} year
+ * @param {{ onProgress?: (info: { done: number, total: number, month: number }) => void }} [options]
  * @returns {Promise<{ monthlyText: string, statsText: string, diaryCount: number }>}
  */
-export async function buildReviewEvidence(year) {
+export async function buildReviewEvidence(year, options = {}) {
   const userId = await getCurrentUserId()
   if (!userId) throw new Error('로그인이 필요합니다.')
 
@@ -97,6 +173,37 @@ export async function buildReviewEvidence(year) {
     const month = Number(String(row.date).slice(5, 7))
     ;(diariesByMonth[month] ||= []).push(row)
   })
+
+  // 요약이 없는 달(일기는 있는 달)을 AI로 요약
+  const monthsToSummarize = Object.keys(diariesByMonth)
+    .map(Number)
+    .filter((m) => !summaries[m] && diariesByMonth[m].length > 0)
+    .sort((a, b) => a - b)
+  let done = 0
+  if (monthsToSummarize.length > 0) {
+    options.onProgress?.({ done, total: monthsToSummarize.length, month: monthsToSummarize[0] })
+  }
+  const queue = [...monthsToSummarize]
+  const worker = async () => {
+    while (queue.length > 0) {
+      const m = queue.shift()
+      try {
+        const text = await summarizeMonthDiaries(year, m, diariesByMonth[m])
+        summaries[m] = text
+        if (isMonthFinished(year, m)) {
+          await saveMonthlyDiarySummary(year, m, text).catch((err) => {
+            console.warn(`${m}월 요약 저장 실패 (이번 대화에서만 사용):`, err)
+          })
+        }
+      } catch (err) {
+        console.warn(`${m}월 일기 요약 실패, 발췌로 대신함:`, err)
+      } finally {
+        done += 1
+        options.onProgress?.({ done, total: monthsToSummarize.length, month: m })
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(SUMMARY_CONCURRENCY, queue.length) }, worker))
 
   const monthLines = []
   for (let m = 1; m <= 12; m += 1) {
