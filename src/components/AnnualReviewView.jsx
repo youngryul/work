@@ -3,168 +3,153 @@ import { getAnnualReview, saveAnnualReview } from '../services/annualReviewServi
 import { uploadImage } from '../services/imageService.js'
 import { showToast, TOAST_TYPES } from './Toast.jsx'
 
-/**
- * Day별 섹션 정의
- */
-const DAY_SECTIONS = {
-  1: {
-    title: 'Day 1: 요약 & 타임라인',
-    sections: ['0', '1', '2'],
-    description: '올해의 한 줄 정의, 하이라이트, 월별 타임라인을 작성합니다.'
-  },
-  2: {
-    title: 'Day 2: 선택·패턴 분석',
-    sections: ['3', '4', '5', '6'],
-    description: '잘한 것, 아쉬웠던 것, 반복 패턴, 나를 바꾼 결정을 분석합니다.'
-  },
-  3: {
-    title: 'Day 3: 관계·인사이트',
-    sections: ['7', '8', '9', '10'],
-    description: '관계, 환경, 버린 것과 얻은 것, 인사이트를 정리합니다.'
-  },
-  4: {
-    title: 'Day 4: 다음 해 기준 선언',
-    sections: ['11', '12'],
-    description: '다음 해를 위한 기준과 마무리 문장을 작성합니다.'
-  }
-}
+import AnnualReviewInterview from './AnnualReviewInterview.jsx'
+import { setByPath } from '../services/annualReviewInterviewService.js'
+import { getYearEndReviewTargetYear } from '../services/yearEndReviewService.js'
+import {
+  ANNUAL_REVIEW_FIRST_YEAR,
+  DAY_SECTIONS,
+  PREV_CHECK_STATUS,
+  PREV_CRITERIA_ITEMS,
+  getInitialReviewData,
+  normalizeReviewData,
+} from '../constants/annualReview.js'
 
-/**
- * 연간 회고록 템플릿 데이터 구조
- */
-const getInitialReviewData = () => ({
-  '0': { oneLine: '', why: '', feeling: '' },
-  '1': { keywords: ['', '', ''], scenes: ['', '', ''] },
-  '2': { months: Array.from({ length: 12 }, () => ({ event: '', state: '', meaning: '', imageUrl: '', oneLine: '' })) },
-  '3': { keeps: Array.from({ length: 5 }, () => ({ action: '', reason: '' })), why: '' },
-  '4': { problems: Array.from({ length: 3 }, () => ({ action: '', reason: '' })), why: '' },
-  '5': { pattern: { signal: '', collapse: '', recovery: '' }, strengths: ['', '', ''] },
-  '6': { decisions: Array.from({ length: 3 }, () => ({ decision: '', why: '', result: '', impact: '' })) },
-  '7': { helpful: '', draining: '', maintain: '', clean: '' },
-  '8': { discarded: { mindset: '', relationship: '', standard: '' }, gained: { capability: '', attitude: '', perspective: '' } },
-  '9': { evaluation: '' },
-  '10': { insights: Array.from({ length: 5 }, () => ''), different: Array.from({ length: 3 }, () => '') },
-  '11': { criteria: '', notStop: '', growth: '' },
-  '12': { closing: '' }
-})
+/** 기본 회고 연도: 연말정산 기간이면 그 해, 11월 이후면 올해, 아니면 작년 */
+function getDefaultReviewYear(now = new Date()) {
+  const target = getYearEndReviewTargetYear(now)
+  if (target) return target
+  return now.getMonth() >= 10 ? now.getFullYear() : now.getFullYear() - 1
+}
 
 /**
  * 연간 회고록 뷰 컴포넌트
  */
 export default function AnnualReviewView() {
+  const [year, setYear] = useState(getDefaultReviewYear)
   const [reviewData, setReviewData] = useState(getInitialReviewData())
+  const [prevReview, setPrevReview] = useState(null) // 작년 회고 (기준 이어받기용)
   const [completedDays, setCompletedDays] = useState(new Set())
   const [currentDay, setCurrentDay] = useState(1)
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [uploadingIndex, setUploadingIndex] = useState(null)
   const saveTimerRef = useRef(null)
+  // 연속 수정(AI 초안 반영 + 대화 저장 등)이 서로 덮어쓰지 않도록 최신 데이터를 ref로 들고 있는다
+  const reviewDataRef = useRef(reviewData)
+  const completedDaysRef = useRef(completedDays)
+  // 연도를 바꾸기 전에 저장 대기 중인 내용을 원래 연도로 저장하기 위한 정보
+  const pendingSaveRef = useRef(null)
   const imageAreaRefs = useRef({})
 
+  const nextYear = year + 1
+  const latestYear = Math.max(getDefaultReviewYear(), new Date().getFullYear())
+  const yearOptions = Array.from(
+    { length: latestYear - ANNUAL_REVIEW_FIRST_YEAR + 1 },
+    (_, i) => ANNUAL_REVIEW_FIRST_YEAR + i,
+  )
+
   /**
-   * 데이터 로드
+   * 데이터 로드 (선택한 연도 + 작년)
    */
   useEffect(() => {
+    let cancelled = false
     const loadReviewData = async () => {
       setIsLoading(true)
       try {
-        const data = await getAnnualReview('2025')
-        if (data) {
-          // 기존 데이터에 새로운 필드 추가 (하위 호환성)
-          const loadedData = { ...data.reviewData }
-          
-          // 섹션 0: 올해 한 줄 정의
-          if (!loadedData['0']) {
-            loadedData['0'] = { oneLine: '', why: '', feeling: '' }
-          } else {
-            loadedData['0'] = {
-              oneLine: loadedData['0'].oneLine || '',
-              why: loadedData['0'].why || '',
-              feeling: loadedData['0'].feeling || '',
-            }
-          }
-          
-          // 섹션 2: 월별 타임라인
-          if (!loadedData['2']) {
-            loadedData['2'] = { months: Array.from({ length: 12 }, () => ({ event: '', state: '', meaning: '', imageUrl: '', oneLine: '' })) }
-          } else if (loadedData['2'].months) {
-            // 기존 months 배열이 있으면 필드 보완
-            loadedData['2'] = {
-              ...loadedData['2'],
-              months: loadedData['2'].months.map((month) => ({
-                event: month.event || '',
-                state: month.state || '',
-                meaning: month.meaning || '',
-                imageUrl: month.imageUrl || '',
-                oneLine: month.oneLine || '',
-              }))
-            }
-          } else {
-            // months 배열이 없으면 초기화
-            loadedData['2'] = {
-              ...loadedData['2'],
-              months: Array.from({ length: 12 }, () => ({ event: '', state: '', meaning: '', imageUrl: '', oneLine: '' }))
-            }
-          }
-          
-          setReviewData(loadedData)
-          setCompletedDays(new Set(data.completedDays))
-          // 완료된 Day 중 가장 높은 Day의 다음 Day를 현재 Day로 설정
-          const maxCompletedDay = Math.max(...data.completedDays, 0)
-          setCurrentDay(Math.min(maxCompletedDay + 1, 4))
-        }
+        const [data, prev] = await Promise.all([
+          getAnnualReview(String(year)),
+          getAnnualReview(String(year - 1)),
+        ])
+        if (cancelled) return
+
+        const loadedData = normalizeReviewData(data?.reviewData)
+        const loadedDays = new Set(data?.completedDays || [])
+        reviewDataRef.current = loadedData
+        completedDaysRef.current = loadedDays
+        setReviewData(loadedData)
+        setCompletedDays(loadedDays)
+        setPrevReview(prev?.reviewData ? normalizeReviewData(prev.reviewData) : null)
+        // 완료된 Day 중 가장 높은 Day의 다음 Day를 현재 Day로 설정
+        const maxCompletedDay = Math.max(...loadedDays, 0)
+        setCurrentDay(Math.min(maxCompletedDay + 1, 4))
       } catch (error) {
         console.error('회고록 데이터 로드 오류:', error)
       } finally {
-        setIsLoading(false)
+        if (!cancelled) setIsLoading(false)
       }
     }
     loadReviewData()
-  }, [])
+    return () => { cancelled = true }
+  }, [year])
 
   /**
    * 데이터 저장 (DB)
    */
-  const saveReviewDataToDB = useCallback(async (data, completedDaysArray) => {
+  const saveReviewDataToDB = useCallback(async (data, completedDaysArray, targetYear = year) => {
     setIsSaving(true)
     try {
-      await saveAnnualReview('2025', data, completedDaysArray)
+      await saveAnnualReview(String(targetYear), data, completedDaysArray)
     } catch (error) {
       console.error('회고록 저장 오류:', error)
       showToast('저장에 실패했습니다. 다시 시도해주세요.', TOAST_TYPES.ERROR)
     } finally {
       setIsSaving(false)
     }
-  }, [])
+  }, [year])
+
+  /** 저장 대기 중인 내용을 즉시 저장 */
+  const flushPendingSave = useCallback(() => {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
+    const pending = pendingSaveRef.current
+    pendingSaveRef.current = null
+    if (pending) {
+      saveReviewDataToDB(pending.data, pending.days, pending.year)
+    }
+  }, [saveReviewDataToDB])
 
   /**
    * 데이터 저장 (로컬 상태 업데이트 + DB 저장 - debounce)
    */
   const saveReviewData = useCallback((data) => {
+    reviewDataRef.current = data
     setReviewData(data)
-    
-    // 기존 타이머 취소
+
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current)
     }
-    
+    pendingSaveRef.current = { data, days: Array.from(completedDaysRef.current), year }
+
     // 1초 후 자동 저장
     saveTimerRef.current = setTimeout(() => {
-      const completedDaysArray = Array.from(completedDays)
-      saveReviewDataToDB(data, completedDaysArray)
+      saveTimerRef.current = null
+      const pending = pendingSaveRef.current
+      pendingSaveRef.current = null
+      if (pending) saveReviewDataToDB(pending.data, pending.days, pending.year)
     }, 1000)
-  }, [completedDays, saveReviewDataToDB])
+  }, [year, saveReviewDataToDB])
+
+  /** 최신 데이터 기준으로 수정 (함수형 업데이트) */
+  const updateReviewData = useCallback((updater) => {
+    saveReviewData(updater(reviewDataRef.current))
+  }, [saveReviewData])
 
   /**
-   * 컴포넌트 언마운트 시 타이머 정리
+   * 연도 변경 — 바꾸기 전에 대기 중인 저장을 원래 연도로 마무리
    */
-  useEffect(() => {
-    return () => {
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current)
-      }
-    }
-  }, [])
+  const handleYearChange = (nextValue) => {
+    if (nextValue === year) return
+    flushPendingSave()
+    setYear(nextValue)
+  }
+
+  /**
+   * 컴포넌트 언마운트 시 대기 중인 저장 마무리
+   */
+  useEffect(() => () => flushPendingSave(), [flushPendingSave])
 
   /**
    * Day 완료 처리
@@ -172,15 +157,113 @@ export default function AnnualReviewView() {
   const handleDayComplete = async (day) => {
     const newCompletedDays = new Set(completedDays)
     newCompletedDays.add(day)
+    completedDaysRef.current = newCompletedDays
     setCompletedDays(newCompletedDays)
-    
+
     const completedDaysArray = Array.from(newCompletedDays)
-    await saveReviewDataToDB(reviewData, completedDaysArray)
-    
+    await saveReviewDataToDB(reviewDataRef.current, completedDaysArray)
+
     // 다음 Day로 이동
     if (day < 4) {
       setCurrentDay(day + 1)
     }
+  }
+
+  /** AI 인터뷰 대화 저장 */
+  const handleInterviewMessagesChange = (day, messages) => {
+    updateReviewData((prev) => ({
+      ...prev,
+      interview: { ...(prev.interview || {}), [day]: messages },
+    }))
+  }
+
+  /** AI 초안을 해당 칸에 반영 + 대화(반영 표시) 저장을 한 번에 */
+  const handleApplyDraft = (day, draft, nextMessages) => {
+    updateReviewData((prev) => ({
+      ...prev,
+      [draft.section]: setByPath(prev[draft.section], draft.path, draft.value),
+      interview: { ...(prev.interview || {}), [day]: nextMessages },
+    }))
+  }
+
+  /** 작년 기준 선언문 → 올해 점검 항목 */
+  const prevCriteria = PREV_CRITERIA_ITEMS
+    .map(({ key, template }) => {
+      const text = prevReview?.['11']?.[key]?.trim()
+      return text ? { key, text: template(text) } : null
+    })
+    .filter(Boolean)
+
+  /** 작년 기준 점검 항목 수정 */
+  const updatePrevCheck = (key, text, patch) => {
+    updateReviewData((prev) => {
+      const items = prev.prevCheck?.items || []
+      const exists = items.some((item) => item.key === key)
+      const nextItems = exists
+        ? items.map((item) => (item.key === key ? { ...item, text, ...patch } : item))
+        : [...items, { key, text, status: '', note: '', ...patch }]
+      return { ...prev, prevCheck: { items: nextItems } }
+    })
+  }
+
+  /**
+   * 작년 기준 점검 (Day 1 맨 위)
+   */
+  const renderPrevCheck = () => {
+    if (prevCriteria.length === 0) {
+      return (
+        <div className="mb-8 rounded-lg border-2 border-dashed border-gray-300 bg-white p-5">
+          <h2 className="mb-1 text-xl font-bold text-gray-700 font-sans">🧭 작년 기준 점검</h2>
+          <p className="text-sm text-gray-500 font-sans">
+            {year - 1}년 회고에 적은 기준 선언문이 없어요. 올해 Day 4에서 {nextYear}년 기준을 세우면, 내년 회고 첫 화면에서 점검하게 돼요.
+          </p>
+        </div>
+      )
+    }
+
+    const items = reviewData.prevCheck?.items || []
+    return (
+      <div className="mb-12 rounded-lg bg-white p-6 shadow-sm">
+        <h2 className="mb-2 text-3xl font-bold text-gray-800 font-sans">🧭 작년 기준 점검</h2>
+        <p className="mb-6 text-base text-gray-600 font-sans">
+          {year - 1}년 회고에서 세운 기준이에요. {year}년에 얼마나 지켰는지 표시해 보세요.
+        </p>
+        <div className="space-y-5">
+          {prevCriteria.map(({ key, text }) => {
+            const item = items.find((i) => i.key === key) || { status: '', note: '' }
+            return (
+              <div key={key} className="rounded-lg border-2 border-gray-200 p-4">
+                <p className="mb-3 text-lg font-semibold text-gray-800 font-sans">“{text}”</p>
+                <div className="mb-3 flex flex-wrap gap-2">
+                  {PREV_CHECK_STATUS.map((status) => {
+                    const isActive = item.status === status.value
+                    return (
+                      <button
+                        key={status.value}
+                        type="button"
+                        onClick={() => updatePrevCheck(key, text, { status: isActive ? '' : status.value })}
+                        className={`rounded-lg border-2 px-3 py-1.5 text-sm font-semibold transition-colors font-sans ${
+                          isActive ? status.className : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                        }`}
+                      >
+                        {status.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                <textarea
+                  value={item.note || ''}
+                  onChange={(e) => updatePrevCheck(key, text, { note: e.target.value })}
+                  className="w-full rounded-lg border-2 border-gray-300 p-3 text-base focus:border-green-400 focus:outline-none font-sans"
+                  rows="2"
+                  placeholder="어떤 순간에 지켰고, 어떤 순간에 놓쳤나요?"
+                />
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    )
   }
 
   /**
@@ -193,7 +276,7 @@ export default function AnnualReviewView() {
         <h2 className="text-3xl font-bold mb-6 text-gray-800 font-sans">0️⃣ 올해 한 줄 정의</h2>
         <div className="space-y-6">
           <div>
-            <label className="block text-base mb-2 text-gray-700 font-sans">2025년은 나에게 __________________________ 한 해였다.</label>
+            <label className="block text-base mb-2 text-gray-700 font-sans">{year}년은 나에게 __________________________ 한 해였다.</label>
             <textarea
               value={data.oneLine || ''}
               onChange={(e) => saveReviewData({ ...reviewData, '0': { ...data, oneLine: e.target.value } })}
@@ -683,7 +766,7 @@ export default function AnnualReviewView() {
             />
           </div>
           <div>
-            <h3 className="text-xl font-semibold mb-4 text-gray-700 font-sans">2026년에 유지할 것 / 정리할 것</h3>
+            <h3 className="text-xl font-semibold mb-4 text-gray-700 font-sans">{nextYear}년에 유지할 것 / 정리할 것</h3>
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-base mb-2 text-gray-600 font-sans">유지:</label>
@@ -866,7 +949,7 @@ export default function AnnualReviewView() {
     return (
       <div className="mb-12 p-6 bg-white rounded-lg shadow-sm">
         <h2 className="text-4xl font-bold mb-6 text-gray-800 font-sans">1️⃣1️⃣ 다음 해를 위한 나의 기준 선언문</h2>
-        <p className="text-xl font-semibold mb-6 text-gray-700 font-sans">2026년의 나는 이렇게 행동한다</p>
+        <p className="text-xl font-semibold mb-6 text-gray-700 font-sans">{nextYear}년의 나는 이렇게 행동한다</p>
         <div className="space-y-6">
           <div>
             <label className="block text-base mb-2 text-gray-700 font-sans">나는 _____________ 기준으로 선택한다.</label>
@@ -949,7 +1032,19 @@ export default function AnnualReviewView() {
           <h1 className="text-2xl font-bold mb-2 text-green-700 font-sans">{dayInfo.title}</h1>
           <p className="text-base text-gray-600 font-sans">{dayInfo.description}</p>
         </div>
-        
+
+        <AnnualReviewInterview
+          key={`${year}-${day}`}
+          year={year}
+          day={day}
+          reviewData={reviewData}
+          prevReview={prevReview}
+          onMessagesChange={(messages) => handleInterviewMessagesChange(day, messages)}
+          onApplyDraft={(draft, nextMessages) => handleApplyDraft(day, draft, nextMessages)}
+        />
+
+        {day === 1 && renderPrevCheck()}
+
         {dayInfo.sections.map((sectionNum) => {
           const renderFunc = sections[sectionNum]
           return renderFunc ? (
@@ -976,9 +1071,10 @@ export default function AnnualReviewView() {
               onClick={() => {
                 const newCompletedDays = new Set(completedDays)
                 newCompletedDays.delete(day)
+                completedDaysRef.current = newCompletedDays
                 setCompletedDays(newCompletedDays)
                 const completedDaysArray = Array.from(newCompletedDays)
-                saveReviewDataToDB(reviewData, completedDaysArray)
+                saveReviewDataToDB(reviewDataRef.current, completedDaysArray)
               }}
               className="px-4 py-2 bg-gray-200 text-gray-700 text-sm rounded-lg hover:bg-gray-300 transition-all duration-200 font-sans"
             >
@@ -1003,8 +1099,28 @@ export default function AnnualReviewView() {
   return (
     <div className="max-w-4xl mx-auto p-6">
       <div className="mb-8">
-        <h1 className="text-4xl font-bold mb-4 text-gray-800 font-sans">📘 연간 회고록</h1>
-        <p className="text-base text-gray-600 font-sans">2025년을 돌아보고 2026년을 준비하는 시간</p>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-4xl font-bold text-gray-800 font-sans">📘 연간 회고록</h1>
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="회고 연도 선택">
+            {yearOptions.map((option) => (
+              <button
+                key={option}
+                type="button"
+                role="tab"
+                aria-selected={option === year}
+                onClick={() => handleYearChange(option)}
+                className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors font-sans ${
+                  option === year
+                    ? 'bg-green-400 text-white shadow-md'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                }`}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="text-base text-gray-600 font-sans">{year}년을 돌아보고 {nextYear}년을 준비하는 시간</p>
       </div>
 
       {/* Day 네비게이션 - 모든 Day 표시 */}

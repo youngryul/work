@@ -67,6 +67,13 @@ import ExcelThemeHeader from './components/ExcelThemeHeader.jsx'
 import AdSenseBanner from './components/AdSenseBanner.jsx'
 import MonthlyStatsPopupModal from './components/MonthlyStatsPopupModal.jsx'
 import YearEndReviewModal from './components/YearEndReviewModal.jsx'
+import AnnualReviewReminderModal from './components/AnnualReviewReminderModal.jsx'
+import { getAnnualReview } from './services/annualReviewService.js'
+import {
+  ANNUAL_REVIEW_REMINDER_OFF_KEY,
+  getAnnualReviewReminderSeenKey,
+  getAnnualReviewReminderYear,
+} from './constants/annualReview.js'
 import PosiliMateModal from './components/posili/PosiliMateModal.jsx'
 import {
   getPendingPosiliMateReport,
@@ -286,6 +293,15 @@ function AppContent() {
     markSeenOnClose: false,
   })
 
+  // 연간 회고 알림 팝업 상태 (12월 ~ 1월, 연도별 한 번 / 더 이상 안 보기)
+  const [reviewReminder, setReviewReminder] = useState({
+    isOpen: false,
+    year: null,
+    completedDays: 0,
+    prevReviewData: null,
+    markSeenOnClose: false,
+  })
+
   // 매월 1일 지난 달 통계(타이머·할일) 회고 팝업 상태
   const [monthlyStatsPopup, setMonthlyStatsPopup] = useState({
     isOpen: false,
@@ -452,6 +468,71 @@ function AppContent() {
       delete window.showTestYearEndReview
     }
   }, [user?.id, loading])
+
+  // 연간 회고 알림: 12/1 ~ 1/31 사이 첫 접속 때 연도별 한 번만 (더 이상 안 보기면 영영 안 뜸)
+  useEffect(() => {
+    if (!user?.id || loading) return
+
+    /** 대상 연도 회고 진행 상황·작년 기준을 읽어 팝업 열기 */
+    const openReminder = async (year, markSeenOnClose) => {
+      const [current, prev] = await Promise.all([
+        getAnnualReview(String(year)),
+        getAnnualReview(String(year - 1)),
+      ])
+      const completedDays = current?.completedDays?.length || 0
+      // 4일을 모두 마쳤으면 알릴 필요 없음 (미리보기는 예외)
+      if (markSeenOnClose && completedDays >= 4) return
+      setReviewReminder({
+        isOpen: true,
+        year,
+        completedDays,
+        prevReviewData: prev?.reviewData || null,
+        markSeenOnClose,
+      })
+    }
+
+    let cancelled = false
+    ;(async () => {
+      try {
+        const year = getAnnualReviewReminderYear()
+        if (!year) return
+
+        const [turnedOff, alreadySeen] = await Promise.all([
+          hasSeenMonthlyStatsPopup(ANNUAL_REVIEW_REMINDER_OFF_KEY, user.id),
+          hasSeenMonthlyStatsPopup(getAnnualReviewReminderSeenKey(year), user.id),
+        ])
+        if (cancelled || turnedOff || alreadySeen) return
+
+        await openReminder(year, true)
+      } catch (error) {
+        console.error('연간 회고 알림 확인 오류:', error)
+      }
+    })()
+
+    // 기간 외 미리보기용: 콘솔에서 window.showTestAnnualReviewReminder(2026) 호출 (봤음 기록은 남기지 않음)
+    window.showTestAnnualReviewReminder = (year = new Date().getFullYear()) => openReminder(year, false)
+
+    return () => {
+      cancelled = true
+      delete window.showTestAnnualReviewReminder
+    }
+  }, [user?.id, loading])
+
+  /** 연간 회고 알림 닫기 — 연도별 "봤음" 또는 "더 이상 안 보기" 기록 */
+  const closeReviewReminder = async ({ neverShow = false } = {}) => {
+    const { year, markSeenOnClose } = reviewReminder
+    setReviewReminder((prev) => ({ ...prev, isOpen: false }))
+    try {
+      if (neverShow) {
+        // 미리보기에서도 "더 이상 안 보기"는 사용자가 직접 고른 것이므로 기록한다
+        await markMonthlyStatsPopupSeen(ANNUAL_REVIEW_REMINDER_OFF_KEY)
+      } else if (markSeenOnClose && year) {
+        await markMonthlyStatsPopupSeen(getAnnualReviewReminderSeenKey(year))
+      }
+    } catch (error) {
+      console.error('연간 회고 알림 기록 실패:', error)
+    }
+  }
 
   // 매월 1일, 지난 달 타이머·할일 통계 회고 팝업 확인 (한 번 본 달은 다시 표시하지 않음)
   useEffect(() => {
@@ -749,12 +830,26 @@ function AppContent() {
         }}
       />
 
-      {/* 포실이 메이트 (매일 브리핑 · 월요일 주간 리뷰) — 연말정산·월간 통계 팝업이 닫힌 뒤에 차례로 표시 */}
+      {/* 연간 회고 알림 — 연말정산·월간 통계 팝업이 닫힌 뒤에 표시 */}
+      <AnnualReviewReminderModal
+        isOpen={reviewReminder.isOpen && !monthlyStatsPopup.isOpen && !yearEndReview.isOpen}
+        year={reviewReminder.year}
+        completedDays={reviewReminder.completedDays}
+        prevReviewData={reviewReminder.prevReviewData}
+        onStart={() => {
+          closeReviewReminder()
+          setCurrentView('review')
+        }}
+        onClose={() => closeReviewReminder()}
+        onNeverShow={() => closeReviewReminder({ neverShow: true })}
+      />
+
+      {/* 포실이 메이트 (매일 브리핑 · 월요일 주간 리뷰) — 연말정산·월간 통계·연간 회고 알림이 닫힌 뒤에 차례로 표시 */}
       {posiliMate.report && (
         <PosiliMateModal
           key={`${posiliMate.report.type}-${posiliMate.report.periodKey}`}
           report={posiliMate.report}
-          isOpen={!monthlyStatsPopup.isOpen && !yearEndReview.isOpen}
+          isOpen={!monthlyStatsPopup.isOpen && !yearEndReview.isOpen && !reviewReminder.isOpen}
           onNavigate={setCurrentView}
           onClose={async (latestReport) => {
             const { markSeenOnClose } = posiliMate

@@ -9,6 +9,7 @@ import {
   AI_DIARY_COVER_TOKEN_COST,
   MENU_RECOMMEND_TOKEN_COST,
   PAPER_TRANSLATION_TOKEN_COST,
+  REVIEW_INTERVIEW_TOKEN_COST,
 } from '../constants/aiTokenSettings.js'
 import { notifyAiTokensUpdated } from '../utils/aiTokenEvents.js'
 
@@ -198,6 +199,44 @@ export async function consumeTokensForBacklogAssistant() {
 
   const { data, error } = await supabase.rpc('consume_ai_tokens', {
     p_amount: backlogAssistantCost,
+  })
+
+  if (error) {
+    console.error('토큰 차감 실패:', error)
+    throw new Error(error.message || '토큰 차감에 실패했습니다.')
+  }
+
+  const remainingBalance = typeof data === 'number' ? data : Number(data)
+  notifyAiTokensUpdated({ balance: remainingBalance })
+  return remainingBalance
+}
+
+/**
+ * 연간 회고 AI 인터뷰 답변 가능 여부 확인
+ * @returns {Promise<{balance: number, reviewInterviewCost: number}>}
+ */
+export async function assertSufficientTokensForReviewInterview() {
+  const info = await getMyAiTokenInfo()
+  if (info.balance < REVIEW_INTERVIEW_TOKEN_COST) {
+    throw new Error(
+      `AI 토큰이 부족합니다. (보유: ${info.balance}, 필요: ${REVIEW_INTERVIEW_TOKEN_COST})`,
+    )
+  }
+  return { balance: info.balance, reviewInterviewCost: REVIEW_INTERVIEW_TOKEN_COST }
+}
+
+/**
+ * 연간 회고 AI 인터뷰 답변 성공 후 토큰 차감
+ * @returns {Promise<number>} 남은 토큰
+ */
+export async function consumeTokensForReviewInterview() {
+  const userId = await getCurrentUserId()
+  if (!userId) {
+    throw new Error('로그인이 필요합니다.')
+  }
+
+  const { data, error } = await supabase.rpc('consume_ai_tokens', {
+    p_amount: REVIEW_INTERVIEW_TOKEN_COST,
   })
 
   if (error) {

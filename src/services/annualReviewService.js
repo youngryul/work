@@ -1,5 +1,7 @@
 import { supabase } from '../config/supabase.js'
 import { getCurrentUserId } from '../utils/authHelper.js'
+import { createTask, getBacklogTasks } from './taskService.js'
+import { DAY_SECTIONS } from '../constants/annualReview.js'
 
 /**
  * 연간 회고록 데이터 조회
@@ -128,3 +130,35 @@ export async function saveAnnualReview(year = '2025', reviewData, completedDays)
 
 
 
+
+/**
+ * 연간 회고 4단계를 백로그 할 일로 등록 (이미 있는 제목·완료한 단계는 건너뜀)
+ * 예: "📘 2026 회고 1단계: 요약 & 타임라인"
+ * @param {number} year
+ * @returns {Promise<{ created: number, skipped: number }>}
+ */
+export async function addAnnualReviewStepsToBacklog(year) {
+  const [backlog, review] = await Promise.all([
+    getBacklogTasks(),
+    getAnnualReview(String(year)),
+  ])
+  const existingTitles = new Set(backlog.map((task) => task.title))
+  const completedDays = new Set(review?.completedDays || [])
+
+  let created = 0
+  let skipped = 0
+  for (const [dayKey, info] of Object.entries(DAY_SECTIONS)) {
+    const day = Number(dayKey)
+    const stepName = info.title.replace(/^Day \d+:\s*/, '')
+    const title = `📘 ${year} 회고 ${day}단계: ${stepName}`
+    if (completedDays.has(day) || existingTitles.has(title)) {
+      skipped += 1
+      continue
+    }
+    await createTask(title, null, false, {
+      memo: `${info.description}\n연간 회고 화면에서 "이영률 AI와 회고 채우기"로 대화하며 채워 보세요.`,
+    })
+    created += 1
+  }
+  return { created, skipped }
+}

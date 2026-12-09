@@ -9,6 +9,9 @@ export const RECIPE_IMAGE_GENERATION_TOKEN_COST = 5
 /** 일기 AI 대문 그림(1컷) 1회 생성 비용 */
 export const AI_DIARY_COVER_TOKEN_COST = 3
 
+/** 연간 회고 AI 인터뷰 답변 1회 비용 */
+export const REVIEW_INTERVIEW_TOKEN_COST = 1
+
 /** 냉장고 재료 기반 메뉴 추천 1회 비용 */
 export const MENU_RECOMMEND_TOKEN_COST = 1
 
