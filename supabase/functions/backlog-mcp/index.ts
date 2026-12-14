@@ -8,20 +8,24 @@
 // - SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 는 Edge Function 에 기본 제공됨
 // - 배포: supabase functions deploy backlog-mcp --no-verify-jwt
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.0'
+import {
+  type Caller,
+  consume as consumeKey,
+  minuteBucket,
+  readKey,
+  resolveCaller,
+  todayKst,
+} from '../_shared/posiliKey.ts'
 
 const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
 const SERVER_INFO = { name: 'posili-backlog', version: '1.2.0' }
 const MAX_ITEMS_PER_CALL = 30
 const SYSTEM_CATEGORY_DAILY = '일상'
 
-/** 연결 키 접두사 */
-const KEY_PREFIX = 'psl_'
 /** 키 하나당 도구 호출 분당 한도 */
 const TOOL_CALLS_PER_MINUTE = 30
 /** 키 하나당 할 일 추가 하루 한도 (한국 시간 기준) */
 const TASKS_PER_DAY = 300
-/** last_used_at 갱신 간격 (매 요청마다 쓰지 않도록) */
-const LAST_USED_UPDATE_INTERVAL_MS = 5 * 60 * 1000
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -34,11 +38,10 @@ const supabase = createClient(
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
 )
 // 전환 기간용 기존 단일 키 (A안 11에서 시크릿 삭제)
-const LEGACY_USER_ID = Deno.env.get('MCP_USER_ID') ?? ''
-const LEGACY_ACCESS_KEY = Deno.env.get('MCP_ACCESS_KEY') ?? ''
-
-/** 요청한 사용자 정보. connectionId 가 없으면 기존 단일 키 (한도 미적용) */
-type Caller = { userId: string; connectionId: string | null }
+const LEGACY_KEY = {
+  userId: Deno.env.get('MCP_USER_ID') ?? '',
+  accessKey: Deno.env.get('MCP_ACCESS_KEY') ?? '',
+}
 
 /** Claude 에 노출할 도구 목록 */
 const TOOLS = [
@@ -112,79 +115,11 @@ const TOOLS = [
   },
 ]
 
-// ===== 인증 =====
+// ===== 인증·사용 한도 (공용 모듈: ../_shared/posiliKey.ts) =====
 
-async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-}
-
-/** Authorization: Bearer 헤더 → 없으면 ?key= 쿼리 */
-function readKey(req: Request): string {
-  const auth = req.headers.get('authorization') ?? ''
-  const bearer = auth.match(/^Bearer\s+(.+)$/i)?.[1]?.trim()
-  if (bearer?.startsWith(KEY_PREFIX)) return bearer
-  return new URL(req.url).searchParams.get('key')?.trim() ?? ''
-}
-
-/** 키로 사용자 찾기. 없거나 폐기된 키면 null */
-async function resolveCaller(key: string): Promise<Caller | null> {
-  if (!key) return null
-
-  if (key.startsWith(KEY_PREFIX)) {
-    const { data, error } = await supabase
-      .from('mcp_connections')
-      .select('id, user_id, last_used_at')
-      .eq('key_hash', await sha256Hex(key))
-      .is('revoked_at', null)
-      .maybeSingle()
-    if (error) throw new Error(`연결 키 확인 실패: ${error.message}`)
-    if (!data) return null
-
-    const lastUsed = data.last_used_at ? new Date(data.last_used_at).getTime() : 0
-    if (Date.now() - lastUsed > LAST_USED_UPDATE_INTERVAL_MS) {
-      // 마지막 사용 시각은 응답을 기다리지 않고 갱신
-      supabase
-        .from('mcp_connections')
-        .update({ last_used_at: new Date().toISOString() })
-        .eq('id', data.id)
-        .then(({ error: updateError }) => {
-          if (updateError) console.error('last_used_at 갱신 실패:', updateError.message)
-        })
-    }
-    return { userId: data.user_id, connectionId: data.id }
-  }
-
-  if (LEGACY_ACCESS_KEY && LEGACY_USER_ID && key === LEGACY_ACCESS_KEY) {
-    return { userId: LEGACY_USER_ID, connectionId: null }
-  }
-  return null
-}
-
-// ===== 사용 한도 =====
-
-/** 한도 안이면 amount 만큼 쓰고 true. 기존 단일 키는 한도 없음 */
-async function consume(caller: Caller, bucket: string, amount: number, limit: number): Promise<boolean> {
-  if (!caller.connectionId) return true
-  const { data, error } = await supabase.rpc('mcp_consume', {
-    p_connection_id: caller.connectionId,
-    p_bucket: bucket,
-    p_amount: amount,
-    p_limit: limit,
-  })
-  if (error) throw new Error(`사용 한도 확인 실패: ${error.message}`)
-  return data === true
-}
-
-function minuteBucket(): string {
-  return `m:${new Date().toISOString().slice(0, 16)}`
-}
-
-/** 한국 시간 기준 날짜 YYYY-MM-DD */
-function todayKst(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date())
+/** 이 함수의 클라이언트로 사용 한도를 쓴다 */
+function consume(caller: Caller, bucket: string, amount: number, limit: number): Promise<boolean> {
+  return consumeKey(supabase, caller, bucket, amount, limit)
 }
 
 // ===== 도구 =====
@@ -402,7 +337,7 @@ Deno.serve(async (req) => {
   // 연결 키 확인
   let caller: Caller | null
   try {
-    caller = await resolveCaller(readKey(req))
+    caller = await resolveCaller(supabase, readKey(req), LEGACY_KEY)
   } catch (e) {
     return json({ error: (e as Error).message }, 500)
   }

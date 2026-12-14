@@ -10,6 +10,11 @@ import {
 import { showToast, TOAST_TYPES } from './Toast.jsx'
 import ClaudeConnectionGuideModal from './ClaudeConnectionGuideModal.jsx'
 import ClaudeConnectionPrivacyNotice from './ClaudeConnectionPrivacyNotice.jsx'
+import {
+  POSILY_PET_NAME,
+  POSILY_PET_DOWNLOAD_URL,
+  POSILY_PET_KEY_LABEL,
+} from '../constants/posilyPet.js'
 
 /** 키 이름 최대 길이 (issue_mcp_key 와 동일) */
 const LABEL_MAX_LENGTH = 50
@@ -151,6 +156,37 @@ export default function ClaudeConnectionSettings() {
         키는 기기나 앱마다 따로 만들어 두면 하나만 골라 폐기할 수 있어요.
       </p>
 
+      {/* 포실이펫 안내 */}
+      <div className="mb-4 p-4 rounded-lg bg-green-50 border border-green-200">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-green-900">🥔 {POSILY_PET_NAME}</p>
+            <p className="text-xs text-green-800 mt-1">
+              화면 구석에 사는 데스크톱 펫이에요. 펫을 누르면 오늘 할 일이 뜨고, 할 일마다 뽀모도로 타이머를 돌려 포실이에 기록할 수 있어요.
+              아래에서 &lsquo;{POSILY_PET_KEY_LABEL}&rsquo; 이름으로 키를 발급해 펫 설정에 붙여 넣으면 연결돼요.
+            </p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              onClick={() => setLabel(POSILY_PET_KEY_LABEL)}
+              disabled={reachedLimit}
+              className="px-3 py-1.5 text-sm font-semibold rounded-lg border border-green-400 text-green-800 hover:bg-green-100 disabled:opacity-50"
+            >
+              펫용 키 이름 넣기
+            </button>
+            <a
+              href={POSILY_PET_DOWNLOAD_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 text-sm font-semibold rounded-lg bg-green-600 text-white hover:bg-green-700"
+            >
+              다운로드
+            </a>
+          </div>
+        </div>
+      </div>
+
       {/* 개인정보 고지 */}
       <div className="mb-4 p-4 rounded-lg bg-gray-50 border border-gray-200">
         <p className="text-sm font-semibold text-gray-800 mb-2">🔒 연결하면 이렇게 쓰여요</p>
@@ -229,7 +265,11 @@ export default function ClaudeConnectionSettings() {
               Claude Code 연결 방법 자세히 보기
             </button>
           </div>
-          <CopyField title="연결 키" value={issuedKey.raw_key} />
+          <CopyField
+            title="연결 키"
+            description={`${POSILY_PET_NAME}는 이 키를 펫 설정의 ‘포실이 연결’에 붙여 넣어요.`}
+            value={issuedKey.raw_key}
+          />
 
           <div className="text-right">
             <button
