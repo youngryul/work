@@ -12,9 +12,13 @@ import ClaudeConnectionGuideModal from './ClaudeConnectionGuideModal.jsx'
 import ClaudeConnectionPrivacyNotice from './ClaudeConnectionPrivacyNotice.jsx'
 import {
   POSILY_PET_NAME,
-  POSILY_PET_DOWNLOAD_URL,
+  POSILY_PET_RELEASES_URL,
   POSILY_PET_KEY_LABEL,
+  getPosilyPetDownload,
 } from '../constants/posilyPet.js'
+
+/** 지금 기기에 맞는 포실이펫 설치 파일 */
+const petDownload = getPosilyPetDownload()
 
 /** 키 이름 최대 길이 (issue_mcp_key 와 동일) */
 const LABEL_MAX_LENGTH = 50
@@ -176,15 +180,20 @@ export default function ClaudeConnectionSettings() {
               펫용 키 이름 넣기
             </button>
             <a
-              href={POSILY_PET_DOWNLOAD_URL}
-              target="_blank"
-              rel="noopener noreferrer"
+              href={petDownload.url}
               className="px-3 py-1.5 text-sm font-semibold rounded-lg bg-green-600 text-white hover:bg-green-700"
             >
-              다운로드
+              {petDownload.os === 'mac' ? 'Mac용 다운로드' : 'Windows용 다운로드'}
             </a>
           </div>
         </div>
+        <p className="text-xs text-green-700 mt-2">
+          다른 운영체제용 파일과 변경 내역은{' '}
+          <a href={POSILY_PET_RELEASES_URL} target="_blank" rel="noopener noreferrer" className="underline">
+            릴리스 페이지
+          </a>
+          에서 받을 수 있어요.
+        </p>
       </div>
 
       {/* 개인정보 고지 */}

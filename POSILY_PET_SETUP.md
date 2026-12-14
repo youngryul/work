@@ -99,4 +99,4 @@ curl -H "Authorization: Bearer psl_..." https://<project>.supabase.co/functions/
 ## 다음 단계
 
 - 2단계 (claudePet 저장소): 이름을 포실이펫으로 바꾸고, 키 입력 화면 · 펫 클릭 팝오버(오늘 할 일) · Rust 타이머 · 집중 상태 애니메이션 · 오프라인 기록 대기열(`clientId`)을 만든다.
-- 3단계: 릴리스에 고정 이름 설치 파일을 올리고 `POSILY_PET_DOWNLOAD_URL` 을 직접 링크로 바꾼다.
+- 3단계 (완료): 릴리스에 고정 이름 설치 파일(`PosiliPet-windows-setup.exe`, `PosiliPet-macos.dmg`)을 함께 올리고, 웹 다운로드 버튼이 기기에 맞는 파일을 직접 받게 했다 (`src/constants/posilyPet.js`). 릴리스는 초안으로 만들어지므로 GitHub 에서 Publish 해야 링크가 살아난다.
