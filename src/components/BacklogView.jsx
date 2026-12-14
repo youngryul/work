@@ -229,6 +229,7 @@ export default function BacklogView() {
           <CategorySelector
             selectedCategory={selectedCategory}
             onChange={setSelectedCategory}
+            allowDailyCategory
           />
           <input
             type="text"
