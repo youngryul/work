@@ -238,8 +238,41 @@ export default function TodayView({ appTheme = APP_THEMES.POSILY }) {
     }
     
     const midnightTimer = setupMidnightTimer()
-    
+
+    // 탭 복귀·창 포커스 시 다시 불러오기 (포실이펫 등 다른 곳에서 바뀐 완료 상태 반영)
+    // visibilitychange: 다른 브라우저 탭에서 돌아올 때
+    // focus: 탭은 그대로인데 펫 창 등 다른 앱에서 돌아올 때 (이 경우 visibilitychange가 안 옴)
+    let lastSilentRefreshAt = 0
+    let loadedDate = getTodayDateString()
+    const handleReturnToPage = async () => {
+      if (document.visibilityState !== 'visible') return
+      // 탭 전환 시 두 이벤트가 연달아 오므로 2초 안의 중복 호출은 무시
+      const now = Date.now()
+      if (now - lastSilentRefreshAt < 2000) return
+      lastSilentRefreshAt = now
+
+      // 자고 있는 사이 날짜가 바뀌었으면 리셋·예약 이동까지 포함한 전체 로드
+      const todayDate = getTodayDateString()
+      if (todayDate !== loadedDate) {
+        loadedDate = todayDate
+        loadTasks()
+        return
+      }
+
+      // 같은 날이면 조회만 조용히 (로딩 스피너·쓰기 작업 없이)
+      try {
+        const todayTasks = await getTodayTasks()
+        setTasks(todayTasks)
+      } catch (error) {
+        console.warn('할 일 재조회 실패:', error)
+      }
+    }
+    document.addEventListener('visibilitychange', handleReturnToPage)
+    window.addEventListener('focus', handleReturnToPage)
+
     return () => {
+      document.removeEventListener('visibilitychange', handleReturnToPage)
+      window.removeEventListener('focus', handleReturnToPage)
       window.removeEventListener('refreshTodayTasks', handleRefreshTasks)
       if (midnightTimer) {
         clearTimeout(midnightTimer)
