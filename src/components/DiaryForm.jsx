@@ -211,7 +211,8 @@ export default function DiaryForm({
         onCoverProgress: ({ phase }) => setCoverPhase(phase),
       })
       setExistingDiary(saved)
-      await runAfterDiarySaved(saved, { closeAfter: false })
+      // 그림이 완성되면 이미 저장된 상태이므로 바로 달력으로 돌아가 대문 그림을 보여 준다
+      await runAfterDiarySaved(saved, { closeAfter: true })
     } catch (error) {
       console.error('일기 저장 실패:', error)
       const message = error.message || '일기 저장에 실패했습니다.'
