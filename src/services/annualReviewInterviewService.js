@@ -6,7 +6,7 @@ import {
   consumeTokensForReviewInterview,
 } from './aiTokenService.js'
 import { fetchYearEndReviewStats } from './yearEndReviewService.js'
-import { saveMonthlyDiarySummary } from './workReportService.js'
+import { saveMonthlyDiarySummary } from './diarySummaryService.js'
 import {
   DAY_SECTIONS,
   PREV_CHECK_STATUS,

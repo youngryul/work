@@ -10,8 +10,6 @@ import {
 } from '../services/taskService.js'
 import { applyDailyRoutinesToToday } from '../services/routineService.js'
 import TaskItem from './TaskItem.jsx'
-import { getWeekStart, getWeekEnd } from '../services/workReportService.js'
-import { getWeeksWithWorkReports, getWeeksWithDiaries } from '../services/workReportService.js'
 import { getDiariesByMonth } from '../services/diaryService.js'
 import { MENU_ICON_PATHS } from '../constants/navigationMenu.js'
 import { APP_THEMES, shouldShowTodayExcelGrid } from '../constants/appThemes.js'

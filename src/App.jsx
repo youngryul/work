@@ -15,6 +15,7 @@ import PaperNotesView from './components/paper/PaperNotesView.jsx'
 import CalendarView from './components/CalendarView.jsx'
 import AnnualReviewView from './components/AnnualReviewView.jsx'
 import RecordMainView from './components/RecordMainView.jsx'
+import WorkLogView from './components/worklog/WorkLogView.jsx'
 import RecordForm from './components/RecordForm.jsx'
 import MonthlyGoalHabitView, {
   OPEN_MONTHLY_REFLECTION_KEY,
@@ -689,6 +690,7 @@ function AppContent() {
         {currentView === 'stocks' && <StockWatchView />}
         {currentView === 'my-page' && <MyPageView />}
         {currentView === 'review' && <AnnualReviewView />}
+        {currentView === 'work-log' && <WorkLogView />}
         {currentView === 'records' && (
           <>
             {recordView === 'main' && (

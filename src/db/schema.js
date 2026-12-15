@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, boolean, bigint, timestamp, numeric, primaryKey, integer, jsonb, date, doublePrecision } from 'drizzle-orm/pg-core'
+import { pgTable, uuid, text, boolean, bigint, timestamp, numeric, primaryKey, integer, jsonb, date, doublePrecision, unique } from 'drizzle-orm/pg-core'
 
 /**
  * categories 테이블 스키마 정의
@@ -941,3 +941,49 @@ export const posiliMateReports = pgTable('posili_mate_reports', {
   seenAt: timestamp('seen_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 })
+
+/**
+ * work_logs — 업무일지 원본 기록 (업무 + 개인 공부, 하루 여러 건)
+ * RLS·인덱스는 supabase-work-logs.sql 참고
+ */
+export const workLogs = pgTable('work_logs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull(),
+  logDate: date('log_date').defaultNow().notNull(),
+  kind: text('kind').notNull().default('work'), // 'work' | 'study'
+  title: text('title').notNull(),
+  summary: text('summary').notNull().default(''),
+  links: jsonb('links').notNull().default([]), // [{ label, url }]
+  tags: text('tags').array().notNull().default([]),
+  source: text('source').notNull().default('web'), // 'web' | 'claude_ai' | 'claude_code'
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+})
+
+/**
+ * work_log_digests — 업무일지 매일·주간·월간 AI 정리 (요약 + 점검 + 방향성 제안)
+ * UNIQUE (user_id, period_type, period_start), RLS 는 supabase-work-logs.sql 참고
+ */
+export const workLogDigests = pgTable(
+  'work_log_digests',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id').notNull(),
+    periodType: text('period_type').notNull(), // 'daily' | 'weekly' | 'monthly'
+    periodStart: date('period_start').notNull(),
+    periodEnd: date('period_end').notNull(),
+    summary: text('summary').notNull().default(''),
+    review: text('review').notNull().default(''),
+    suggestions: jsonb('suggestions').notNull().default([]), // [{ type: 'study'|'think', title, reason }]
+    logCount: integer('log_count').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({
+    periodUnique: unique('work_log_digests_user_id_period_type_period_start_key').on(
+      t.userId,
+      t.periodType,
+      t.periodStart,
+    ),
+  }),
+)

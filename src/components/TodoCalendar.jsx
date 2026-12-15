@@ -14,8 +14,6 @@ import {
 } from '../constants/studyTimerCategories.js'
 import { showToast, TOAST_TYPES } from './Toast.jsx'
 import TimeSlotStatsCard from './today/TimeSlotStatsCard.jsx'
-// 주간 업무일지만 사용하므로 일일 업무일지 생성 기능 제거
-// import { generateDailyWorkReport, saveWorkReport, getWorkReport, getWorkReportDatesByMonth } from '../services/workReportService.js'
 
 /** 할 일 달력에서는 뽀모도로 기록을 제외 (뽀모도로 화면에서 따로 합계 표시) */
 const CALENDAR_STUDY_OPTIONS = { excludeSources: [POMODORO_SOURCE] }
@@ -34,10 +32,6 @@ export default function TodoCalendar() {
   const [selectedDate, setSelectedDate] = useState(null)
   const [completedTasks, setCompletedTasks] = useState([])
   const [isLoadingTasks, setIsLoadingTasks] = useState(false)
-  // 주간 업무일지만 사용하므로 일일 업무일지 관련 상태 제거
-  // const [isGeneratingReport, setIsGeneratingReport] = useState(false)
-  // const [workReport, setWorkReport] = useState(null)
-  // const [workReportDates, setWorkReportDates] = useState([]) // 업무일지가 있는 날짜들
 
   /**
    * 완료 개수 · 공부량 로드
@@ -164,26 +158,6 @@ export default function TodoCalendar() {
       showToast(error.message || '복구에 실패했습니다.', TOAST_TYPES.ERROR)
     }
   }
-
-  // 주간 업무일지만 사용하므로 일일 업무일지 생성 함수 제거
-  // const handleGenerateWorkReport = async () => {
-  //   if (!selectedDate || completedTasks.length === 0) return
-  //
-  //   setIsGeneratingReport(true)
-  //   try {
-  //     const report = await generateDailyWorkReport(completedTasks, selectedDate)
-  //     setWorkReport(report)
-  //     // DB에 저장
-  //     await saveWorkReport(selectedDate, report)
-  //     // 달력 도장 표시를 위해 날짜 목록 업데이트
-  //     await loadWorkReportDates()
-  //   } catch (error) {
-  //     console.error('업무일지 생성 오류:', error)
-  //     showToast(error.message || '업무일지 생성에 실패했습니다.', TOAST_TYPES.ERROR)
-  //   } finally {
-  //     setIsGeneratingReport(false)
-  //   }
-  // }
 
   /**
    * 날짜 포맷팅 (팝업 제목용)
@@ -495,40 +469,6 @@ export default function TodoCalendar() {
                 </div>
               )}
 
-              {/* 주간 업무일지만 사용하므로 일일 업무일지 표시 제거 */}
-              {/* {workReport && (
-                <div className="mt-6 pt-6 border-t border-gray-200">
-                  <div className="flex items-center justify-between mb-3">
-                    <h4 className="text-xl font-semibold text-gray-800">📝 업무일지</h4>
-                    <button
-                      onClick={() => {
-                        navigator.clipboard.writeText(workReport)
-                        showToast('업무일지가 클립보드에 복사되었습니다!', TOAST_TYPES.SUCCESS)
-                      }}
-                      className="px-3 py-1 text-sm bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors duration-200"
-                    >
-                      📋 복사
-                    </button>
-                  </div>
-                  <div className="bg-gray-50 p-4 rounded-lg border border-gray-200 text-gray-800 font-sans leading-relaxed max-h-96 overflow-y-auto">
-                    <ReactMarkdown
-                      components={{
-                        h1: ({ node, ...props }) => <h1 className="text-2xl font-bold mb-3 text-gray-900" {...props} />,
-                        h2: ({ node, ...props }) => <h2 className="text-xl font-bold mt-4 mb-2 text-gray-900" {...props} />,
-                        h3: ({ node, ...props }) => <h3 className="text-lg font-semibold mt-3 mb-2 text-gray-800" {...props} />,
-                        p: ({ node, ...props }) => <p className="mb-2 text-gray-700 text-sm" {...props} />,
-                        ul: ({ node, ...props }) => <ul className="list-disc list-inside mb-2 space-y-1 text-gray-700 text-sm" {...props} />,
-                        ol: ({ node, ...props }) => <ol className="list-decimal list-inside mb-2 space-y-1 text-gray-700 text-sm" {...props} />,
-                        li: ({ node, ...props }) => <li className="ml-4" {...props} />,
-                        strong: ({ node, ...props }) => <strong className="font-semibold text-gray-900" {...props} />,
-                        em: ({ node, ...props }) => <em className="italic" {...props} />,
-                      }}
-                    >
-                      {workReport}
-                    </ReactMarkdown>
-                  </div>
-                </div>
-              )} */}
             </div>
           </div>
         </div>
