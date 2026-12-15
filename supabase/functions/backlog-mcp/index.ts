@@ -18,7 +18,7 @@ import {
 } from '../_shared/posiliKey.ts'
 
 const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
-const SERVER_INFO = { name: 'posili-backlog', version: '1.3.0' }
+const SERVER_INFO = { name: 'posili-backlog', version: '1.4.0' }
 const MAX_ITEMS_PER_CALL = 30
 const SYSTEM_CATEGORY_DAILY = '일상'
 
@@ -132,6 +132,11 @@ const TOOLS = [
         date: { type: 'string', description: 'YYYY-MM-DD (생략하면 오늘, 한국 시간)' },
         kind: { type: 'string', enum: ['work', 'study'], description: "기본 'work'" },
         title: { type: 'string', description: '한 줄 제목 (예: VOC 재현 AI 설계)' },
+        project: {
+          type: 'string',
+          description:
+            '이 기록이 속한 프로젝트(업무 묶음) 이름 (예: VOC 재현 AI, 포실이). list_worklog_projects 로 기존 이름을 확인해 같은 프로젝트면 똑같이 쓰세요. 없으면 생략.',
+        },
         summary: { type: 'string', description: '마크다운 본문 (한 일 / 결정·알게 된 것 / 다음 할 일)' },
         links: {
           type: 'array',
@@ -170,8 +175,15 @@ const TOOLS = [
         to: { type: 'string', description: 'YYYY-MM-DD (생략하면 오늘)' },
         kind: { type: 'string', enum: ['work', 'study'], description: '생략하면 전체' },
         tag: { type: 'string', description: '이 태그가 붙은 기록만' },
+        project: { type: 'string', description: '이 프로젝트의 기록만 (지정하면 from 기본값이 1년 전)' },
       },
     },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'list_worklog_projects',
+    description: '업무일지에 쓰인 프로젝트 이름 목록을 기록 수·마지막 기록일과 함께 조회합니다. add_worklog 의 project 를 정할 때 사용하세요.',
+    inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
   {
@@ -343,6 +355,7 @@ type WorklogInput = {
   summary?: string
   links?: WorklogLink[]
   tags?: string[]
+  project?: string
   source?: string
 }
 type WorklogRow = {
@@ -353,6 +366,7 @@ type WorklogRow = {
   summary: string
   links: { label: string; url: string }[]
   tags: string[]
+  project: string | null
 }
 
 /** 날짜 문자열에 일 수를 더한다 (YYYY-MM-DD) */
@@ -366,7 +380,7 @@ const KIND_LABEL: Record<string, string> = { work: '업무', study: '공부' }
 
 /** 업무일지 한 건을 Claude 가 읽기 좋은 텍스트로 */
 function formatWorklog(w: WorklogRow, full: boolean): string {
-  const head = `### ${w.log_date} [${KIND_LABEL[w.kind] ?? w.kind}] ${w.title}${w.tags?.length ? ` #${w.tags.join(' #')}` : ''}`
+  const head = `### ${w.log_date} [${KIND_LABEL[w.kind] ?? w.kind}]${w.project ? ` (${w.project})` : ''} ${w.title}${w.tags?.length ? ` #${w.tags.join(' #')}` : ''}`
   const body = full ? w.summary : w.summary.replace(/\s+/g, ' ').slice(0, 200) + (w.summary.length > 200 ? '…' : '')
   const links = (w.links ?? []).map((l) => `- ${l.label || '링크'}: ${l.url}`).join('\n')
   return [head, body, links].filter(Boolean).join('\n')
@@ -383,6 +397,7 @@ async function addWorklog(caller: Caller, args: WorklogInput) {
   if (!DATE_RE.test(logDate)) throw new Error('date 형식이 잘못되었습니다 (YYYY-MM-DD).')
   const kind = args?.kind === 'study' ? 'study' : 'work'
   const source = args?.source === 'claude_code' ? 'claude_code' : 'claude_ai'
+  const project = String(args?.project ?? '').trim().slice(0, 50) || null
 
   const links = (Array.isArray(args?.links) ? args.links : []).slice(0, MAX_WORKLOG_LINKS).map((l, i) => {
     const url = String(l?.url ?? '').trim()
@@ -403,21 +418,23 @@ async function addWorklog(caller: Caller, args: WorklogInput) {
 
   const { data, error } = await supabase
     .from('work_logs')
-    .insert({ user_id: caller.userId, log_date: logDate, kind, title, summary, links, tags, source })
-    .select('id, log_date, kind, title')
+    .insert({ user_id: caller.userId, log_date: logDate, kind, title, summary, links, tags, project, source })
+    .select('id, log_date, kind, title, project')
     .single()
   if (error) throw new Error(`업무일지 추가 실패: ${error.message}`)
-  return `업무일지에 기록했습니다: ${data.log_date} [${KIND_LABEL[data.kind]}] ${data.title} (id: ${data.id})\n포실이 웹의 업무일지 화면에서 매일·주간·월간 정리를 만들 수 있습니다.`
+  return `업무일지에 기록했습니다: ${data.log_date} [${KIND_LABEL[data.kind]}]${data.project ? ` (${data.project})` : ''} ${data.title} (id: ${data.id})\n포실이 웹의 업무일지 화면에서 매일·주간·월간 정리를 만들 수 있습니다.`
 }
 
-async function listWorklogs(caller: Caller, args: { from?: string; to?: string; kind?: string; tag?: string }) {
+async function listWorklogs(caller: Caller, args: { from?: string; to?: string; kind?: string; tag?: string; project?: string }) {
   const to = args?.to ? String(args.to) : todayKst()
-  const from = args?.from ? String(args.from) : addDays(to, -7)
+  const project = String(args?.project ?? '').trim()
+  // 프로젝트를 지정하면 흐름을 보려는 것이라 기본 기간을 1년으로 넓힌다
+  const from = args?.from ? String(args.from) : addDays(to, project ? -365 : -7)
   if (!DATE_RE.test(from) || !DATE_RE.test(to)) throw new Error('from/to 형식이 잘못되었습니다 (YYYY-MM-DD).')
 
   let query = supabase
     .from('work_logs')
-    .select('id, log_date, kind, title, summary, links, tags')
+    .select('id, log_date, kind, title, summary, links, tags, project')
     .eq('user_id', caller.userId)
     .gte('log_date', from)
     .lte('log_date', to)
@@ -426,6 +443,7 @@ async function listWorklogs(caller: Caller, args: { from?: string; to?: string; 
     .limit(200)
   if (args?.kind === 'work' || args?.kind === 'study') query = query.eq('kind', args.kind)
   if (args?.tag) query = query.contains('tags', [String(args.tag).replace(/^#/, '')])
+  if (project) query = query.eq('project', project)
 
   const { data, error } = await query
   if (error) throw new Error(`업무일지 조회 실패: ${error.message}`)
@@ -441,15 +459,35 @@ async function searchWorklogs(caller: Caller, args: { keyword?: string; limit?: 
 
   const { data, error } = await supabase
     .from('work_logs')
-    .select('id, log_date, kind, title, summary, links, tags')
+    .select('id, log_date, kind, title, summary, links, tags, project')
     .eq('user_id', caller.userId)
     // 값을 큰따옴표로 감싸 띄어쓰기가 있는 키워드도 한 덩어리로 찾는다
-    .or(`title.ilike."*${keyword}*",summary.ilike."*${keyword}*",tags.cs.{"${keyword}"}`)
+    .or(`title.ilike."*${keyword}*",summary.ilike."*${keyword}*",project.ilike."*${keyword}*",tags.cs.{"${keyword}"}`)
     .order('log_date', { ascending: false })
     .limit(limit)
   if (error) throw new Error(`업무일지 검색 실패: ${error.message}`)
   if (!data || data.length === 0) return `'${keyword}' 가 들어간 업무일지가 없습니다.`
   return `'${keyword}' 검색 결과 ${data.length}건 (최신순)\n\n${(data as WorklogRow[]).map((w) => formatWorklog(w, false)).join('\n\n')}`
+}
+
+/** 프로젝트 이름별 기록 수·마지막 기록일 */
+async function listWorklogProjects(caller: Caller) {
+  const { data, error } = await supabase
+    .from('work_logs')
+    .select('project, log_date')
+    .eq('user_id', caller.userId)
+    .not('project', 'is', null)
+    .order('log_date', { ascending: false })
+    .limit(2000)
+  if (error) throw new Error(`프로젝트 조회 실패: ${error.message}`)
+  const map = new Map<string, { count: number; last: string }>()
+  for (const row of (data ?? []) as { project: string; log_date: string }[]) {
+    const cur = map.get(row.project)
+    if (cur) cur.count++
+    else map.set(row.project, { count: 1, last: row.log_date })
+  }
+  if (map.size === 0) return '아직 프로젝트가 지정된 업무일지가 없습니다.'
+  return [...map.entries()].map(([name, v]) => `- ${name} (${v.count}건, 마지막 ${v.last})`).join('\n')
 }
 
 async function callTool(caller: Caller, name: string, args: Record<string, unknown>): Promise<string> {
@@ -471,7 +509,9 @@ async function callTool(caller: Caller, name: string, args: Record<string, unkno
     case 'add_worklog':
       return await addWorklog(caller, args as WorklogInput)
     case 'list_worklogs':
-      return await listWorklogs(caller, args as { from?: string; to?: string; kind?: string; tag?: string })
+      return await listWorklogs(caller, args as { from?: string; to?: string; kind?: string; tag?: string; project?: string })
+    case 'list_worklog_projects':
+      return await listWorklogProjects(caller)
     case 'search_worklogs':
       return await searchWorklogs(caller, args as { keyword?: string; limit?: number })
     default:
@@ -505,6 +545,7 @@ async function handleMessage(caller: Caller, msg: JsonRpcRequest): Promise<Recor
           '- 업무일지: 사용자가 "오늘 업무 정리해줘", "업무일지 남겨줘"라고 하면 대화에서 한 일을 정리해 add_worklog 로 남깁니다. ' +
           "회사 업무는 kind 'work', 개인 공부는 kind 'study' 로 나눠 각각 한 건씩 남기세요. " +
           'summary 는 "## 한 일 / ## 결정·알게 된 것 / ## 다음 할 일" 형식의 마크다운으로 쓰고, 만든 문서·아티팩트 주소는 links 에 넣습니다. ' +
+          'project 에는 업무 묶음 이름을 넣되 list_worklog_projects 로 기존 이름을 확인해 같은 이름을 쓰세요. ' +
           '먼저 list_worklogs 로 같은 날 같은 주제가 있는지 보고, 등록 전에 초안을 사용자에게 보여 주고 확인을 받으세요. ' +
           '"다음 할 일"을 백로그에도 넣을지는 따로 물어보세요.',
       })

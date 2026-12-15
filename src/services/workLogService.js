@@ -111,6 +111,7 @@ function normalizeLog(row) {
     summary: row.summary || '',
     links: Array.isArray(row.links) ? row.links : [],
     tags: Array.isArray(row.tags) ? row.tags : [],
+    project: row.project || null,
     source: row.source,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -153,6 +154,7 @@ function toLogRow(input) {
       .map((l) => ({ label: (l.label || '').trim(), url: (l.url || '').trim() }))
       .filter((l) => l.url),
     tags: [...new Set((input.tags || []).map((t) => t.trim().replace(/^#/, '')).filter(Boolean))],
+    project: (input.project || '').trim().slice(0, 50) || null,
   }
 }
 
@@ -188,6 +190,47 @@ export async function deleteWorkLog(id) {
   const userId = await requireUserId()
   const { error } = await supabase.from('work_logs').delete().eq('id', id).eq('user_id', userId)
   if (error) throw error
+}
+
+/** 프로젝트 없음 필터 값 */
+export const NO_PROJECT = '__none__'
+
+/**
+ * 프로젝트 목록 (기록 수·업무/공부 수·첫/마지막 기록일), 마지막 기록일 최신순
+ * 프로젝트를 정하지 않은 기록은 NO_PROJECT 로 묶는다
+ */
+export async function listWorkLogProjects() {
+  const userId = await requireUserId()
+  const { data, error } = await supabase
+    .from('work_logs')
+    .select('project, kind, log_date')
+    .eq('user_id', userId)
+    .order('log_date', { ascending: false })
+    .limit(5000)
+  if (error) throw error
+  const map = new Map()
+  for (const row of data || []) {
+    const key = row.project || NO_PROJECT
+    if (!map.has(key)) map.set(key, { name: key, count: 0, work: 0, study: 0, firstDate: row.log_date, lastDate: row.log_date })
+    const p = map.get(key)
+    p.count++
+    p[row.kind === 'study' ? 'study' : 'work']++
+    p.firstDate = row.log_date // 최신순이라 마지막에 남는 값이 가장 오래된 날짜
+  }
+  // 프로젝트 없음은 맨 뒤로
+  return [...map.values()].sort((a, b) =>
+    a.name === NO_PROJECT ? 1 : b.name === NO_PROJECT ? -1 : b.lastDate.localeCompare(a.lastDate),
+  )
+}
+
+/** 프로젝트 하나의 전체 기록 (최신순) */
+export async function listWorkLogsByProject(project) {
+  const userId = await requireUserId()
+  let query = supabase.from('work_logs').select('*').eq('user_id', userId)
+  query = project === NO_PROJECT ? query.is('project', null) : query.eq('project', project)
+  const { data, error } = await query.order('log_date', { ascending: false }).order('created_at', { ascending: false })
+  if (error) throw error
+  return (data || []).map(normalizeLog)
 }
 
 // ===== AI 정리 =====
@@ -248,7 +291,7 @@ const DIGEST_SYSTEM_PROMPT = `당신은 사용자의 업무일지를 정리해 �
 주어진 기간의 기록을 읽고 아래 JSON 하나만 출력합니다.
 
 {
-  "summary": "마크다운. '### 💼 업무'와 '### 📚 공부' 소제목 아래에 무엇을 했는지 핵심만 불릿으로. 기록이 없는 쪽 소제목은 생략. 주간·월간이면 흐름(무엇이 진행되고 무엇이 끝났는지)이 보이게.",
+  "summary": "마크다운. '### 💼 업무'와 '### 📚 공부' 소제목 아래에 무엇을 했는지 핵심만 불릿으로. 프로젝트가 있으면 불릿 앞에 **[프로젝트]** 를 붙여 프로젝트별로 묶는다. 기록이 없는 쪽 소제목은 생략. 주간·월간이면 흐름(무엇이 진행되고 무엇이 끝났는지)이 보이게.",
   "review": "마크다운. '**잘한 점**', '**빠졌거나 흐릿한 점**', '**반복되는 패턴**' 세 부분. 기록에 근거해서만 말하고 2~3줄씩. 결정의 근거가 빠졌거나 '다음 할 일'이 이어지지 않은 곳을 짚어 준다.",
   "suggestions": [
     { "type": "study", "title": "더 공부해 볼 것 (실행 가능한 한 줄)", "reason": "기록의 어떤 내용 때문에 필요한지 한두 문장" },
@@ -265,7 +308,8 @@ const DIGEST_SYSTEM_PROMPT = `당신은 사용자의 업무일지를 정리해 �
 function formatLogForPrompt(log) {
   const links = log.links.length ? `\n링크: ${log.links.map((l) => l.label || l.url).join(', ')}` : ''
   const tags = log.tags.length ? ` #${log.tags.join(' #')}` : ''
-  return `#### ${log.logDate} [${log.kind}] ${log.title}${tags}\n${log.summary}${links}`
+  const project = log.project ? ` (프로젝트: ${log.project})` : ''
+  return `#### ${log.logDate} [${log.kind}]${project} ${log.title}${tags}\n${log.summary}${links}`
 }
 
 /**
@@ -285,7 +329,7 @@ export async function generateDigest(periodType, start, end) {
   if (periodType === 'monthly') {
     // 한 달 치 본문은 길어서 제목만 넣고, 내용은 주간 정리로 본다
     if (logs.length) {
-      sections.push(`## 이 달의 기록 ${logs.length}건 (제목)\n${logs.map((l) => `- ${l.logDate} [${l.kind}] ${l.title}`).join('\n')}`)
+      sections.push(`## 이 달의 기록 ${logs.length}건 (제목)\n${logs.map((l) => `- ${l.logDate} [${l.kind}]${l.project ? ` (${l.project})` : ''} ${l.title}`).join('\n')}`)
     }
     const weeklies = await listDigestsInRange('weekly', addDaysToKey(start, -6), end)
     if (weeklies.length) {

@@ -7,15 +7,26 @@ import { WORK_LOG_KINDS, WORK_LOG_TEMPLATE } from '../../services/workLogService
  * @param {{
  *   initial: Object | null,      // 수정할 기록 (없으면 새 기록)
  *   defaultDate: string,         // 새 기록 날짜
+ *   defaultProject?: string,     // 새 기록 프로젝트 (프로젝트별 탭에서 추가할 때)
+ *   projectOptions?: string[],   // 자동완성용 기존 프로젝트 이름
  *   onSave: (input: Object) => Promise<void>,
  *   onDelete?: () => Promise<void>,
  *   onClose: () => void,
  * }} props
  */
-export default function WorkLogEntryModal({ initial, defaultDate, onSave, onDelete, onClose }) {
+export default function WorkLogEntryModal({
+  initial,
+  defaultDate,
+  defaultProject = '',
+  projectOptions = [],
+  onSave,
+  onDelete,
+  onClose,
+}) {
   const [logDate, setLogDate] = useState(initial?.logDate ?? defaultDate)
   const [kind, setKind] = useState(initial?.kind ?? 'work')
   const [title, setTitle] = useState(initial?.title ?? '')
+  const [project, setProject] = useState(initial?.project ?? defaultProject)
   const [summary, setSummary] = useState(initial?.summary ?? WORK_LOG_TEMPLATE)
   const [links, setLinks] = useState(initial?.links?.length ? initial.links : [{ label: '', url: '' }])
   const [tagsText, setTagsText] = useState((initial?.tags ?? []).join(', '))
@@ -33,6 +44,7 @@ export default function WorkLogEntryModal({ initial, defaultDate, onSave, onDele
         logDate,
         kind,
         title,
+        project,
         summary,
         links,
         tags: tagsText.split(','),
@@ -71,6 +83,19 @@ export default function WorkLogEntryModal({ initial, defaultDate, onSave, onDele
               </button>
             ))}
           </div>
+          <input
+            type="text"
+            value={project}
+            onChange={(e) => setProject(e.target.value)}
+            list="work-log-project-options"
+            placeholder="프로젝트 (선택, 예: VOC 재현 AI)"
+            className="flex-1 min-w-[12rem] px-3 py-2 border border-gray-300 rounded-lg text-sm"
+          />
+          <datalist id="work-log-project-options">
+            {projectOptions.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
         </div>
 
         <input

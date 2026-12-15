@@ -955,6 +955,7 @@ export const workLogs = pgTable('work_logs', {
   summary: text('summary').notNull().default(''),
   links: jsonb('links').notNull().default([]), // [{ label, url }]
   tags: text('tags').array().notNull().default([]),
+  project: text('project'), // 프로젝트(업무 묶음) 이름, 없으면 null (supabase-work-logs-project.sql)
   source: text('source').notNull().default('web'), // 'web' | 'claude_ai' | 'claude_code'
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
