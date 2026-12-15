@@ -31,6 +31,8 @@ const KIND_FILTERS = [
   { id: 'study', label: `${WORK_LOG_KINDS.study.icon} 공부` },
 ]
 const GROUP_STORAGE_KEY = 'workLogGroupMode'
+/** 월·프로젝트 묶음 패널 — 포실이 테마처럼 배경 이미지가 있어도 머리글이 읽히도록 반투명 흰 바탕 */
+const GROUP_PANEL_CLASS = 'rounded-2xl bg-white/85 backdrop-blur-md border border-white/70 shadow-sm p-4'
 
 /** Set 상태에 값 넣기·빼기 */
 function toggleInSet(set, value, on) {
@@ -273,8 +275,8 @@ export default function WorkLogView() {
 
   const renderDateView = () =>
     dateGroups.map((month) => (
-      <section key={month.start} className="space-y-4">
-        <div className="sticky top-0 z-10 -mx-1 px-1 py-2 bg-white/90 backdrop-blur flex items-center gap-3 border-b border-gray-200">
+      <section key={month.start} className={`${GROUP_PANEL_CLASS} space-y-4`}>
+        <div className="sticky top-0 z-10 -mx-4 -mt-4 px-4 pt-4 pb-2 rounded-t-2xl bg-white/95 backdrop-blur flex items-center gap-3 border-b border-gray-200">
           <h2 className="text-lg font-bold text-gray-800">{formatPeriodLabel('monthly', month.start, month.end)}</h2>
           <span className="text-sm text-gray-400">{month.count}건</span>
           <div className="flex-1" />
@@ -299,7 +301,7 @@ export default function WorkLogView() {
 
             {week.days.map((day) => (
               <div key={day.date} className="space-y-2">
-                <p className={`text-xs font-medium ${day.date === today ? 'text-gray-900' : 'text-gray-400'}`}>
+                <p className={`text-xs font-medium ${day.date === today ? 'text-gray-900' : 'text-gray-500'}`}>
                   {formatDayLabel(day.date)}
                   {day.date === today && ' · 오늘'}
                 </p>
@@ -318,8 +320,12 @@ export default function WorkLogView() {
       const last = project.logs[0].logDate
       const first = project.logs[project.logs.length - 1].logDate
       return (
-        <section key={project.name} id={`worklog-project-${project.name}`} className="space-y-3 scroll-mt-4">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 border-b border-gray-200">
+        <section
+          key={project.name}
+          id={`worklog-project-${project.name}`}
+          className={`${GROUP_PANEL_CLASS} space-y-3 scroll-mt-4`}
+        >
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2 border-b border-gray-200">
             <button
               type="button"
               onClick={() => setCollapsedProjects((prev) => toggleInSet(prev, project.name, !collapsed))}
@@ -401,7 +407,7 @@ export default function WorkLogView() {
       </div>
 
       {loading ? (
-        <p className="text-sm text-gray-400 py-10 text-center">불러오는 중…</p>
+        <p className="text-sm text-gray-500 py-10 text-center rounded-2xl bg-white/85 backdrop-blur-md">불러오는 중…</p>
       ) : filteredLogs.length === 0 ? (
         <p className="text-sm text-gray-500 py-12 px-6 text-center bg-white rounded-xl border border-dashed border-gray-200 leading-relaxed">
           아직 기록이 없어요. Claude에게 "오늘 업무 포실이 업무일지에 정리해줘"라고 하거나 직접 기록을 추가해 보세요.
