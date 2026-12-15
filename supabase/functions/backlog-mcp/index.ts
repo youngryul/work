@@ -422,7 +422,7 @@ async function addWorklog(caller: Caller, args: WorklogInput) {
     .select('id, log_date, kind, title, project')
     .single()
   if (error) throw new Error(`업무일지 추가 실패: ${error.message}`)
-  return `업무일지에 기록했습니다: ${data.log_date} [${KIND_LABEL[data.kind]}]${data.project ? ` (${data.project})` : ''} ${data.title} (id: ${data.id})\n포실이 웹의 업무일지 화면에서 매일·주간·월간 정리를 만들 수 있습니다.`
+  return `업무일지에 기록했습니다: ${data.log_date} [${KIND_LABEL[data.kind]}]${data.project ? ` (${data.project})` : ''} ${data.title} (id: ${data.id})\n포실이 웹의 업무일지 화면에서 이 기록의 "AI로 정리" 버튼과 주간·월간 요약을 쓸 수 있습니다.`
 }
 
 async function listWorklogs(caller: Caller, args: { from?: string; to?: string; kind?: string; tag?: string; project?: string }) {

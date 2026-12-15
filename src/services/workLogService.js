@@ -1,13 +1,14 @@
 /**
  * 업무일지 서비스 (업무 + 개인 공부)
  * - work_logs: 원본 기록. 웹에서 직접 쓰거나 Claude(MCP add_worklog)가 대화를 정리해 남긴다
- * - work_log_digests: 매일·주간·월간 AI 정리 (요약 + 점검 + 공부·생각할 방향성)
- * 테이블·RLS: supabase-work-logs.sql
+ *   · ai_review: 기록마다 "AI로 정리" 버튼으로 만든 정리 (요약 + 점검 + 공부·생각할 방향성)
+ * - work_log_digests: 주간·월간 요약
+ * 테이블·RLS: supabase-work-logs.sql, supabase-work-logs-project.sql, supabase-work-logs-ai-review.sql
  */
 import { supabase } from '../config/supabase.js'
 import { getCurrentUserId } from '../utils/authHelper.js'
 import { getOpenAIProxyToken, OPENAI_CHAT_COMPLETIONS_URL } from './openaiProxy.js'
-import { getCompletedTasksByDate, createTask } from './taskService.js'
+import { createTask } from './taskService.js'
 import { getCategories, getDefaultCategory } from './categoryService.js'
 
 export const WORK_LOG_KINDS = {
@@ -29,8 +30,13 @@ export const SUGGESTION_TYPES = {
 /** 새 기록 기본 본문 (MCP 와 같은 형식) */
 export const WORK_LOG_TEMPLATE = '## 한 일\n- \n\n## 결정·알게 된 것\n- \n\n## 다음 할 일\n- '
 
-const DIGEST_MODEL = 'gpt-4o-mini'
+/** 프로젝트를 정하지 않은 기록을 묶는 키 */
+export const NO_PROJECT = '__none__'
+
+const AI_MODEL = 'gpt-4o-mini'
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
+/** 한 번에 불러오는 기록 수 (개인 기록 규모 기준, 넘으면 오래된 것부터 빠짐) */
+const MAX_LOGS = 2000
 
 // ===== 날짜·기간 =====
 
@@ -56,8 +62,8 @@ export function addDaysToKey(key, days) {
 }
 
 /**
- * 기준 날짜가 속한 기간 (주는 월요일 시작 — 업무 주 기준)
- * @param {'daily'|'weekly'|'monthly'} periodType
+ * 기준 날짜가 속한 주(월요일 시작) 또는 달
+ * @param {'weekly'|'monthly'} periodType
  * @param {string} dateKey
  * @returns {{ start: string, end: string }}
  */
@@ -71,38 +77,48 @@ export function getPeriodRange(periodType, dateKey) {
     end.setDate(start.getDate() + 6)
     return { start: toDateKey(start), end: toDateKey(end) }
   }
-  if (periodType === 'monthly') {
-    const start = new Date(d.getFullYear(), d.getMonth(), 1)
-    const end = new Date(d.getFullYear(), d.getMonth() + 1, 0)
-    return { start: toDateKey(start), end: toDateKey(end) }
-  }
-  return { start: dateKey, end: dateKey }
-}
-
-/** 기간을 앞뒤로 옮긴 기준 날짜 */
-export function shiftPeriod(periodType, dateKey, step) {
-  if (periodType === 'weekly') return addDaysToKey(dateKey, 7 * step)
-  if (periodType === 'monthly') {
-    const d = parseDateKey(dateKey)
-    return toDateKey(new Date(d.getFullYear(), d.getMonth() + step, 1))
-  }
-  return addDaysToKey(dateKey, step)
+  const start = new Date(d.getFullYear(), d.getMonth(), 1)
+  const end = new Date(d.getFullYear(), d.getMonth() + 1, 0)
+  return { start: toDateKey(start), end: toDateKey(end) }
 }
 
 /** 화면 표시용 기간 라벨 */
 export function formatPeriodLabel(periodType, start, end) {
   const s = parseDateKey(start)
   if (periodType === 'monthly') return `${s.getFullYear()}년 ${s.getMonth() + 1}월`
-  if (periodType === 'weekly') {
-    const e = parseDateKey(end)
-    return `${s.getMonth() + 1}월 ${s.getDate()}일 (월) ~ ${e.getMonth() + 1}월 ${e.getDate()}일 (일)`
-  }
-  return `${s.getFullYear()}년 ${s.getMonth() + 1}월 ${s.getDate()}일 (${WEEKDAYS[s.getDay()]})`
+  const e = parseDateKey(end)
+  return `${s.getMonth() + 1}월 ${s.getDate()}일 ~ ${e.getMonth() + 1}월 ${e.getDate()}일`
 }
 
-// ===== 원본 기록 CRUD =====
+/** 날짜 헤더 라벨 (12월 15일 (화)) */
+export function formatDayLabel(key) {
+  const d = parseDateKey(key)
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEKDAYS[d.getDay()]})`
+}
+
+// ===== 원본 기록 =====
+
+/** 기록 내용 해시 — AI 정리 뒤 내용이 바뀌었는지 비교용 (암호용 아님) */
+export function hashLogContent(log) {
+  const text = `${log.kind}|${log.project || ''}|${log.title}|${log.summary}`
+  let h = 5381
+  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0
+  return String(h >>> 0)
+}
+
+function normalizeSuggestions(list) {
+  return (Array.isArray(list) ? list : [])
+    .filter((s) => s && typeof s.title === 'string' && s.title.trim())
+    .map((s) => ({
+      type: s.type === 'think' ? 'think' : 'study',
+      title: s.title.trim(),
+      reason: typeof s.reason === 'string' ? s.reason.trim() : '',
+    }))
+    .slice(0, 6)
+}
 
 function normalizeLog(row) {
+  const ai = row.ai_review
   return {
     id: row.id,
     logDate: row.log_date,
@@ -113,6 +129,15 @@ function normalizeLog(row) {
     tags: Array.isArray(row.tags) ? row.tags : [],
     project: row.project || null,
     source: row.source,
+    aiReview: ai
+      ? {
+          summary: ai.summary || '',
+          review: ai.review || '',
+          suggestions: normalizeSuggestions(ai.suggestions),
+          sourceHash: ai.sourceHash || '',
+          generatedAt: ai.generatedAt || null,
+        }
+      : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -124,21 +149,16 @@ async function requireUserId() {
   return userId
 }
 
-/**
- * 기간 안의 기록 (날짜·작성 순)
- * @param {string} from - YYYY-MM-DD
- * @param {string} to - YYYY-MM-DD
- */
-export async function listWorkLogs(from, to) {
+/** 전체 기록 (최신 날짜·최근 작성 순) */
+export async function listAllWorkLogs() {
   const userId = await requireUserId()
   const { data, error } = await supabase
     .from('work_logs')
     .select('*')
     .eq('user_id', userId)
-    .gte('log_date', from)
-    .lte('log_date', to)
-    .order('log_date', { ascending: true })
-    .order('created_at', { ascending: true })
+    .order('log_date', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(MAX_LOGS)
   if (error) throw error
   return (data || []).map(normalizeLog)
 }
@@ -192,185 +212,66 @@ export async function deleteWorkLog(id) {
   if (error) throw error
 }
 
-/** 프로젝트 없음 필터 값 */
-export const NO_PROJECT = '__none__'
+// ===== AI 공통 =====
 
-/**
- * 프로젝트 목록 (기록 수·업무/공부 수·첫/마지막 기록일), 마지막 기록일 최신순
- * 프로젝트를 정하지 않은 기록은 NO_PROJECT 로 묶는다
- */
-export async function listWorkLogProjects() {
-  const userId = await requireUserId()
-  const { data, error } = await supabase
-    .from('work_logs')
-    .select('project, kind, log_date')
-    .eq('user_id', userId)
-    .order('log_date', { ascending: false })
-    .limit(5000)
-  if (error) throw error
-  const map = new Map()
-  for (const row of data || []) {
-    const key = row.project || NO_PROJECT
-    if (!map.has(key)) map.set(key, { name: key, count: 0, work: 0, study: 0, firstDate: row.log_date, lastDate: row.log_date })
-    const p = map.get(key)
-    p.count++
-    p[row.kind === 'study' ? 'study' : 'work']++
-    p.firstDate = row.log_date // 최신순이라 마지막에 남는 값이 가장 오래된 날짜
-  }
-  // 프로젝트 없음은 맨 뒤로
-  return [...map.values()].sort((a, b) =>
-    a.name === NO_PROJECT ? 1 : b.name === NO_PROJECT ? -1 : b.lastDate.localeCompare(a.lastDate),
-  )
-}
+const COMMON_RULES = `규칙:
+- suggestions 는 study 2~3개, think 1~2개. 기록과 직접 연결된 것만. 일반론('꾸준히 공부하세요') 금지.
+- 업무에서 배운 것을 개인 공부로, 공부한 것을 업무에 적용하는 연결고리가 보이면 꼭 짚어 준다.
+- 기록에 없는 사실을 지어내지 않는다.
+- 한국어로, '~했어요' 체로 담백하게 쓴다.`
 
-/** 프로젝트 하나의 전체 기록 (최신순) */
-export async function listWorkLogsByProject(project) {
-  const userId = await requireUserId()
-  let query = supabase.from('work_logs').select('*').eq('user_id', userId)
-  query = project === NO_PROJECT ? query.is('project', null) : query.eq('project', project)
-  const { data, error } = await query.order('log_date', { ascending: false }).order('created_at', { ascending: false })
-  if (error) throw error
-  return (data || []).map(normalizeLog)
-}
-
-// ===== AI 정리 =====
-
-function normalizeDigest(row) {
-  if (!row) return null
-  return {
-    id: row.id,
-    periodType: row.period_type,
-    periodStart: row.period_start,
-    periodEnd: row.period_end,
-    summary: row.summary || '',
-    review: row.review || '',
-    suggestions: Array.isArray(row.suggestions) ? row.suggestions : [],
-    logCount: row.log_count ?? 0,
-    updatedAt: row.updated_at,
-  }
-}
-
-/** 기간 정리 1건 조회 */
-export async function getDigest(periodType, periodStart) {
-  const userId = await requireUserId()
-  const { data, error } = await supabase
-    .from('work_log_digests')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('period_type', periodType)
-    .eq('period_start', periodStart)
-    .maybeSingle()
-  if (error) throw error
-  return normalizeDigest(data)
-}
-
-/** 기간 안에서 시작하는 하위 정리 목록 (주간 → 매일 정리, 월간 → 주간 정리) */
-async function listDigestsInRange(periodType, from, to) {
-  const userId = await requireUserId()
-  const { data, error } = await supabase
-    .from('work_log_digests')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('period_type', periodType)
-    .gte('period_start', from)
-    .lte('period_start', to)
-    .order('period_start', { ascending: true })
-  if (error) throw error
-  return (data || []).map(normalizeDigest)
-}
-
-/** 정리가 있는 날짜 목록 (매일 탭 표시용) */
-export async function listDailyDigestDates(from, to) {
-  return (await listDigestsInRange('daily', from, to)).map((d) => d.periodStart)
-}
-
-const PERIOD_NAME = { daily: '하루', weekly: '한 주', monthly: '한 달' }
-
-const DIGEST_SYSTEM_PROMPT = `당신은 사용자의 업무일지를 정리해 주는 성장 코치입니다.
-사용자는 회사 업무(work)와 개인적으로 공부한 것(study)을 함께 기록합니다. 기록은 주로 Claude와 나눈 대화를 정리한 것입니다.
-주어진 기간의 기록을 읽고 아래 JSON 하나만 출력합니다.
-
-{
-  "summary": "마크다운. '### 💼 업무'와 '### 📚 공부' 소제목 아래에 무엇을 했는지 핵심만 불릿으로. 프로젝트가 있으면 불릿 앞에 **[프로젝트]** 를 붙여 프로젝트별로 묶는다. 기록이 없는 쪽 소제목은 생략. 주간·월간이면 흐름(무엇이 진행되고 무엇이 끝났는지)이 보이게.",
-  "review": "마크다운. '**잘한 점**', '**빠졌거나 흐릿한 점**', '**반복되는 패턴**' 세 부분. 기록에 근거해서만 말하고 2~3줄씩. 결정의 근거가 빠졌거나 '다음 할 일'이 이어지지 않은 곳을 짚어 준다.",
+const JSON_SHAPE = `{
+  "summary": "...",
+  "review": "마크다운. '**잘한 점**', '**빠졌거나 흐릿한 점**', '**반복되는 패턴**' 세 부분, 각 2~3줄. 결정의 근거가 빠졌거나 '다음 할 일'이 이어지지 않은 곳을 짚어 준다.",
   "suggestions": [
     { "type": "study", "title": "더 공부해 볼 것 (실행 가능한 한 줄)", "reason": "기록의 어떤 내용 때문에 필요한지 한두 문장" },
     { "type": "think", "title": "생각해 볼 질문이나 방향 (한 줄)", "reason": "왜 지금 이걸 생각해 보면 좋은지 한두 문장" }
   ]
-}
+}`
 
-규칙:
-- suggestions 는 study 2~3개, think 1~2개. 기록과 직접 연결된 것만. 일반론('꾸준히 공부하세요') 금지.
-- 업무에서 배운 것을 개인 공부로, 공부한 것을 업무에 적용하는 연결고리가 보이면 꼭 짚어 준다.
-- 하위 정리(매일·주간 정리)가 주어지면 그 흐름을 이어서 본다. 이미 제안된 공부를 했는지도 확인한다.
-- 한국어로, '~했어요' 체로 담백하게 쓴다.`
+const ENTRY_SYSTEM_PROMPT = `당신은 사용자의 업무일지를 정리해 주는 성장 코치입니다.
+사용자는 회사 업무(work)와 개인적으로 공부한 것(study)을 함께 기록합니다. 기록은 주로 Claude와 나눈 대화를 정리한 것입니다.
+기록 하나를 읽고 아래 JSON 하나만 출력합니다. summary 는 이 기록의 핵심을 3~5개 불릿으로 정리한 마크다운입니다.
+같은 프로젝트의 이전 기록이 주어지면 흐름을 이어서 보고, 지난번 '다음 할 일'이 이번에 이어졌는지 review 에서 짚어 줍니다.
 
-function formatLogForPrompt(log) {
-  const links = log.links.length ? `\n링크: ${log.links.map((l) => l.label || l.url).join(', ')}` : ''
+${JSON_SHAPE}
+
+${COMMON_RULES}`
+
+const PERIOD_SYSTEM_PROMPT = `당신은 사용자의 업무일지를 정리해 주는 성장 코치입니다.
+사용자는 회사 업무(work)와 개인적으로 공부한 것(study)을 함께 기록합니다.
+주어진 기간의 기록을 읽고 아래 JSON 하나만 출력합니다.
+summary 는 '### 💼 업무'와 '### 📚 공부' 소제목 아래에 핵심만 불릿으로 쓴 마크다운입니다. 프로젝트가 있으면 불릿 앞에 **[프로젝트]** 를 붙여 묶고,
+무엇이 진행되고 무엇이 끝났는지 흐름이 보이게 씁니다. 기록이 없는 쪽 소제목은 생략합니다.
+기록별 정리나 주간 요약이 주어지면 그 흐름을 이어서 보고, 이미 제안된 공부를 했는지도 확인합니다.
+
+${JSON_SHAPE}
+
+${COMMON_RULES}`
+
+function formatLogForPrompt(log, { withBody = true } = {}) {
   const tags = log.tags.length ? ` #${log.tags.join(' #')}` : ''
   const project = log.project ? ` (프로젝트: ${log.project})` : ''
-  return `#### ${log.logDate} [${log.kind}]${project} ${log.title}${tags}\n${log.summary}${links}`
+  const head = `#### ${log.logDate} [${log.kind}]${project} ${log.title}${tags}`
+  if (!withBody) return head
+  const links = log.links.length ? `\n링크: ${log.links.map((l) => l.label || l.url).join(', ')}` : ''
+  return `${head}\n${log.summary}${links}`
 }
 
-/**
- * 기간 정리 만들기 (만들고 바로 저장)
- * - 매일: 그날 기록 + 그날 완료한 할 일
- * - 주간: 그 주 기록 + 매일 정리
- * - 월간: 그 달 기록(제목만) + 주간 정리
- * @param {'daily'|'weekly'|'monthly'} periodType
- * @param {string} start
- * @param {string} end
- */
-export async function generateDigest(periodType, start, end) {
-  const userId = await requireUserId()
-  const logs = await listWorkLogs(start, end)
-
-  const sections = []
-  if (periodType === 'monthly') {
-    // 한 달 치 본문은 길어서 제목만 넣고, 내용은 주간 정리로 본다
-    if (logs.length) {
-      sections.push(`## 이 달의 기록 ${logs.length}건 (제목)\n${logs.map((l) => `- ${l.logDate} [${l.kind}]${l.project ? ` (${l.project})` : ''} ${l.title}`).join('\n')}`)
-    }
-    const weeklies = await listDigestsInRange('weekly', addDaysToKey(start, -6), end)
-    if (weeklies.length) {
-      sections.push(
-        `## 주간 정리\n${weeklies
-          .map((w) => `### ${w.periodStart} 주\n${w.summary}\n제안했던 것: ${w.suggestions.map((s) => s.title).join(' / ')}`)
-          .join('\n\n')}`,
-      )
-    }
-  } else {
-    if (logs.length) sections.push(`## 기록 ${logs.length}건\n${logs.map(formatLogForPrompt).join('\n\n')}`)
-    if (periodType === 'weekly') {
-      const dailies = await listDigestsInRange('daily', start, end)
-      if (dailies.length) {
-        sections.push(`## 매일 정리\n${dailies.map((d) => `### ${d.periodStart}\n${d.summary}`).join('\n\n')}`)
-      }
-    } else {
-      const done = await getCompletedTasksByDate(start).catch(() => [])
-      if (done.length) {
-        sections.push(`## 이날 완료한 할 일\n${done.map((t) => `- [${t.category}] ${t.title}`).join('\n')}`)
-      }
-    }
-  }
-
-  if (logs.length === 0 && sections.length === 0) {
-    throw new Error(`이 ${PERIOD_NAME[periodType]} 동안 정리할 기록이 없어요. 먼저 기록을 남겨 주세요.`)
-  }
-
-  const label = formatPeriodLabel(periodType, start, end)
+/** OpenAI 프록시로 JSON 정리 요청 */
+async function requestAiJson(systemPrompt, userContent, maxTokens) {
   const apiKey = await getOpenAIProxyToken()
   const response = await fetch(OPENAI_CHAT_COMPLETIONS_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({
-      model: DIGEST_MODEL,
+      model: AI_MODEL,
       response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: DIGEST_SYSTEM_PROMPT },
-        { role: 'user', content: `기간: ${label} (${PERIOD_NAME[periodType]} 정리)\n\n${sections.join('\n\n')}` },
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userContent },
       ],
-      max_tokens: periodType === 'daily' ? 1500 : 2500,
+      max_tokens: maxTokens,
       temperature: 0.5,
     }),
   })
@@ -381,23 +282,136 @@ export async function generateDigest(periodType, start, end) {
   const data = await response.json()
   const choice = data.choices?.[0]
   if (choice?.finish_reason === 'length') throw new Error('AI 응답이 길어서 끊겼어요. 다시 시도해 주세요.')
-
   let parsed
   try {
     parsed = JSON.parse(choice?.message?.content || '{}')
   } catch {
     throw new Error('AI 응답을 읽지 못했어요. 다시 시도해 주세요.')
   }
-  const suggestions = (Array.isArray(parsed.suggestions) ? parsed.suggestions : [])
-    .filter((s) => s && typeof s.title === 'string' && s.title.trim())
-    .map((s) => ({
-      type: s.type === 'think' ? 'think' : 'study',
-      title: s.title.trim(),
-      reason: typeof s.reason === 'string' ? s.reason.trim() : '',
-    }))
-    .slice(0, 6)
+  return {
+    summary: typeof parsed.summary === 'string' ? parsed.summary.trim() : '',
+    review: typeof parsed.review === 'string' ? parsed.review.trim() : '',
+    suggestions: normalizeSuggestions(parsed.suggestions),
+  }
+}
 
-  const { data: saved, error } = await supabase
+// ===== 기록별 AI 정리 =====
+
+/**
+ * 기록 하나를 AI로 정리하고 그 기록에 저장
+ * @param {Object} log - 정리할 기록
+ * @param {Object[]} allLogs - 전체 기록 (같은 프로젝트 이전 기록을 맥락으로 넣는다)
+ * @returns {Promise<Object>} ai_review 가 채워진 기록
+ */
+export async function generateEntryReview(log, allLogs = []) {
+  const userId = await requireUserId()
+  const previous = log.project
+    ? allLogs
+        .filter((l) => l.id !== log.id && l.project === log.project && l.logDate <= log.logDate)
+        .slice(0, 5)
+    : []
+
+  const sections = [`## 정리할 기록\n${formatLogForPrompt(log)}`]
+  if (previous.length) {
+    sections.push(`## 같은 프로젝트의 이전 기록 (최신순)\n${previous.map((l) => formatLogForPrompt(l)).join('\n\n')}`)
+  }
+  const result = await requestAiJson(ENTRY_SYSTEM_PROMPT, sections.join('\n\n'), 1500)
+  const aiReview = { ...result, sourceHash: hashLogContent(log), generatedAt: new Date().toISOString() }
+
+  const { data, error } = await supabase
+    .from('work_logs')
+    .update({ ai_review: aiReview })
+    .eq('id', log.id)
+    .eq('user_id', userId)
+    .select()
+    .single()
+  if (error) throw error
+  return normalizeLog(data)
+}
+
+// ===== 주간·월간 요약 =====
+
+function normalizeDigest(row) {
+  return {
+    periodType: row.period_type,
+    periodStart: row.period_start,
+    periodEnd: row.period_end,
+    summary: row.summary || '',
+    review: row.review || '',
+    suggestions: normalizeSuggestions(row.suggestions),
+    logCount: row.log_count ?? 0,
+    updatedAt: row.updated_at,
+  }
+}
+
+/** 키: `${periodType}:${periodStart}` */
+export function digestKey(periodType, periodStart) {
+  return `${periodType}:${periodStart}`
+}
+
+/** 주간·월간 요약 전체 → Map(digestKey → 요약) */
+export async function listPeriodDigests() {
+  const userId = await requireUserId()
+  const { data, error } = await supabase
+    .from('work_log_digests')
+    .select('*')
+    .eq('user_id', userId)
+    .in('period_type', ['weekly', 'monthly'])
+  if (error) throw error
+  const map = new Map()
+  for (const row of data || []) map.set(digestKey(row.period_type, row.period_start), normalizeDigest(row))
+  return map
+}
+
+/**
+ * 주간·월간 요약 만들기 (만들고 바로 저장)
+ * - 주간: 그 주 기록 본문 + 기록별 AI 정리 요약
+ * - 월간: 그 달 기록 제목 + 그 달과 겹치는 주간 요약
+ * @param {'weekly'|'monthly'} periodType
+ * @param {string} start
+ * @param {string} end
+ * @param {Object[]} allLogs - 전체 기록
+ * @param {Map} digests - listPeriodDigests 결과 (월간에서 주간 요약을 쓴다)
+ */
+export async function generatePeriodDigest(periodType, start, end, allLogs, digests) {
+  const userId = await requireUserId()
+  // 오래된 것부터 읽어야 흐름이 보인다
+  const logs = allLogs.filter((l) => l.logDate >= start && l.logDate <= end).reverse()
+  if (logs.length === 0) throw new Error('이 기간에는 정리할 기록이 없어요.')
+
+  const sections = []
+  if (periodType === 'monthly') {
+    sections.push(`## 이 달의 기록 ${logs.length}건 (제목)\n${logs.map((l) => `- ${formatLogForPrompt(l, { withBody: false }).replace(/^#### /, '')}`).join('\n')}`)
+    const weeklies = [...digests.values()]
+      .filter((d) => d.periodType === 'weekly' && d.periodEnd >= start && d.periodStart <= end)
+      .sort((a, b) => a.periodStart.localeCompare(b.periodStart))
+    if (weeklies.length) {
+      sections.push(
+        `## 주간 요약\n${weeklies
+          .map((w) => `### ${w.periodStart} 주\n${w.summary}\n제안했던 것: ${w.suggestions.map((s) => s.title).join(' / ')}`)
+          .join('\n\n')}`,
+      )
+    }
+  } else {
+    sections.push(`## 기록 ${logs.length}건\n${logs.map((l) => formatLogForPrompt(l)).join('\n\n')}`)
+    const reviewed = logs.filter((l) => l.aiReview?.suggestions?.length)
+    if (reviewed.length) {
+      sections.push(
+        `## 기록별 정리에서 제안했던 것\n${reviewed
+          .map((l) => `- ${l.title}: ${l.aiReview.suggestions.map((s) => s.title).join(' / ')}`)
+          .join('\n')}`,
+      )
+    }
+  }
+
+  const label = formatPeriodLabel(periodType, start, end)
+  const result = await requestAiJson(
+    PERIOD_SYSTEM_PROMPT,
+    `기간: ${label} (${periodType === 'weekly' ? '주간' : '월간'} 요약)\n\n${sections.join('\n\n')}`,
+    2500,
+  )
+
+  const { data, error } = await supabase
     .from('work_log_digests')
     .upsert(
       {
@@ -405,9 +419,7 @@ export async function generateDigest(periodType, start, end) {
         period_type: periodType,
         period_start: start,
         period_end: end,
-        summary: typeof parsed.summary === 'string' ? parsed.summary.trim() : '',
-        review: typeof parsed.review === 'string' ? parsed.review.trim() : '',
-        suggestions,
+        ...result,
         log_count: logs.length,
       },
       { onConflict: 'user_id,period_type,period_start' },
@@ -415,18 +427,18 @@ export async function generateDigest(periodType, start, end) {
     .select()
     .single()
   if (error) throw error
-  return normalizeDigest(saved)
+  return normalizeDigest(data)
 }
 
 /**
  * 제안을 백로그 할 일로 보내기
  * 공부 제안은 '공부' 카테고리가 있으면 그리로, 없으면 기본 카테고리
  */
-export async function addSuggestionToBacklog(suggestion, periodLabel) {
+export async function addSuggestionToBacklog(suggestion, sourceLabel) {
   const categories = await getCategories()
   const names = categories.map((c) => c.name)
   const category =
     suggestion.type === 'study' && names.includes('공부') ? '공부' : await getDefaultCategory()
-  const memo = [suggestion.reason, `출처: 업무일지 ${periodLabel} 정리`].filter(Boolean).join('\n\n')
+  const memo = [suggestion.reason, `출처: 업무일지 ${sourceLabel}`].filter(Boolean).join('\n\n')
   return createTask(suggestion.title, category, false, { memo })
 }

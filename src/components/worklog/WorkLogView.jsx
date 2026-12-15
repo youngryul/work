@@ -2,31 +2,27 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import ViewPageTitle from '../ViewPageTitle.jsx'
 import WorkLogCard from './WorkLogCard.jsx'
 import WorkLogEntryModal from './WorkLogEntryModal.jsx'
-import WorkLogDigestCard from './WorkLogDigestCard.jsx'
-import WorkLogProjectPanel from './WorkLogProjectPanel.jsx'
+import WorkLogPeriodSummary from './WorkLogPeriodSummary.jsx'
 import { showToast, TOAST_TYPES } from '../Toast.jsx'
 import {
   NO_PROJECT,
   WORK_LOG_KINDS,
   createWorkLog,
   deleteWorkLog,
+  digestKey,
+  formatDayLabel,
   formatPeriodLabel,
-  generateDigest,
-  getDigest,
+  generateEntryReview,
+  generatePeriodDigest,
   getPeriodRange,
-  listDailyDigestDates,
-  listWorkLogProjects,
-  listWorkLogs,
-  parseDateKey,
-  shiftPeriod,
+  listAllWorkLogs,
+  listPeriodDigests,
   toDateKey,
   updateWorkLog,
 } from '../../services/workLogService.js'
 
-const PERIOD_TABS = [
-  { id: 'daily', label: '매일' },
-  { id: 'weekly', label: '주간 요약' },
-  { id: 'monthly', label: '월간 요약' },
+const GROUP_MODES = [
+  { id: 'date', label: '📅 날짜별' },
   { id: 'project', label: '📁 프로젝트별' },
 ]
 const KIND_FILTERS = [
@@ -34,125 +30,113 @@ const KIND_FILTERS = [
   { id: 'work', label: `${WORK_LOG_KINDS.work.icon} 업무` },
   { id: 'study', label: `${WORK_LOG_KINDS.study.icon} 공부` },
 ]
-const STORAGE_KEY = 'workLogPeriodType'
-const PROJECT_STORAGE_KEY = 'workLogSelectedProject'
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
+const GROUP_STORAGE_KEY = 'workLogGroupMode'
+
+/** Set 상태에 값 넣기·빼기 */
+function toggleInSet(set, value, on) {
+  const next = new Set(set)
+  if (on) next.add(value)
+  else next.delete(value)
+  return next
+}
 
 /**
- * 업무일지 화면 (업무 + 개인 공부)
- * - 매일: 그날 기록 + AI 정리
- * - 주간 요약 / 월간 요약: 기간 기록을 날짜별로 묶어 보고, 기간 AI 정리
- * - 프로젝트별: 프로젝트(업무 묶음)마다 전체 기록을 월별 타임라인으로
+ * 업무일지 (업무 + 개인 공부) — 한 화면에서 모든 기록을 본다
+ * - 날짜별: 월 → 주 → 날짜로 묶고, 월·주 헤더에서 월간·주간 요약을 바로 만든다
+ * - 프로젝트별: 프로젝트마다 묶어서 본다
+ * - 기록마다 "AI로 정리" 버튼 (요약 + 점검 + 공부·생각할 방향성)
  */
 export default function WorkLogView() {
-  // 'daily' | 'weekly' | 'monthly' | 'project'
-  const [viewMode, setViewMode] = useState(() => localStorage.getItem(STORAGE_KEY) || 'daily')
-  const [anchorDate, setAnchorDate] = useState(() => toDateKey(new Date()))
+  const [groupMode, setGroupMode] = useState(() => localStorage.getItem(GROUP_STORAGE_KEY) || 'date')
   const [kindFilter, setKindFilter] = useState('all')
   const [logs, setLogs] = useState([])
-  const [digest, setDigest] = useState(null)
-  const [dailyDigestDates, setDailyDigestDates] = useState([])
-  const [projects, setProjects] = useState([])
-  const [selectedProject, setSelectedProject] = useState(() => localStorage.getItem(PROJECT_STORAGE_KEY))
-  // 기록이 바뀔 때마다 올려서 프로젝트 타임라인을 다시 불러온다
-  const [reloadKey, setReloadKey] = useState(0)
-  const [loading, setLoading] = useState(false)
-  const [generating, setGenerating] = useState(false)
+  const [digests, setDigests] = useState(() => new Map())
+  const [loading, setLoading] = useState(true)
+  // 진행 중인 AI 작업: 기록 id / 요약 키
+  const [generatingLogIds, setGeneratingLogIds] = useState(() => new Set())
+  const [generatingPeriods, setGeneratingPeriods] = useState(() => new Set())
+  // 펼친 요약 패널 (digestKey)
+  const [openSummaries, setOpenSummaries] = useState(() => new Set())
+  // 접은 프로젝트
+  const [collapsedProjects, setCollapsedProjects] = useState(() => new Set())
+  // 프로젝트 배지를 눌러 이동할 프로젝트 (렌더 후 스크롤)
+  const [focusProject, setFocusProject] = useState(null)
   // 모달: null(닫힘) | { log: 기록 | null, project?: string }
   const [modal, setModal] = useState(null)
 
-  const isProjectMode = viewMode === 'project'
-  // 기간 계산은 프로젝트 탭에서도 '기록 추가' 기본 날짜 등에 쓰이므로 daily 로 대신 계산
-  const periodType = isProjectMode ? 'daily' : viewMode
-  const { start, end } = useMemo(() => getPeriodRange(periodType, anchorDate), [periodType, anchorDate])
-  const periodLabel = formatPeriodLabel(periodType, start, end)
   const today = toDateKey(new Date())
-  const isCurrent = start <= today && today <= end
 
-  const loadProjects = useCallback(async () => {
+  const load = useCallback(async () => {
     try {
-      setProjects(await listWorkLogProjects())
-    } catch (e) {
-      console.error('프로젝트 목록 조회 실패:', e)
-    }
-  }, [])
-
-  const loadPeriod = useCallback(async () => {
-    setLoading(true)
-    try {
-      const [nextLogs, nextDigest, dates] = await Promise.all([
-        listWorkLogs(start, end),
-        getDigest(periodType, start),
-        periodType === 'daily' ? Promise.resolve([]) : listDailyDigestDates(start, end),
-      ])
+      const [nextLogs, nextDigests] = await Promise.all([listAllWorkLogs(), listPeriodDigests()])
       setLogs(nextLogs)
-      setDigest(nextDigest)
-      setDailyDigestDates(dates)
+      setDigests(nextDigests)
     } catch (e) {
       console.error('업무일지 조회 실패:', e)
-      showToast('업무일지를 불러오지 못했어요. 테이블(supabase-work-logs.sql)이 있는지 확인해 주세요.', TOAST_TYPES.ERROR)
+      showToast('업무일지를 불러오지 못했어요. 업무일지 SQL 파일을 모두 실행했는지 확인해 주세요.', TOAST_TYPES.ERROR)
     } finally {
       setLoading(false)
     }
-  }, [periodType, start, end])
+  }, [])
 
   useEffect(() => {
-    if (!isProjectMode) loadPeriod()
-  }, [isProjectMode, loadPeriod])
+    load()
+  }, [load])
 
-  // 프로젝트 목록은 모달 자동완성에도 쓰여서 처음 한 번 불러 둔다
-  useEffect(() => {
-    loadProjects()
-  }, [loadProjects])
-
-  // 프로젝트 탭에서 선택이 없거나 사라진 프로젝트면 첫 프로젝트를 고른다
-  useEffect(() => {
-    if (!isProjectMode || projects.length === 0) return
-    if (!selectedProject || !projects.some((p) => p.name === selectedProject)) {
-      selectProject(projects[0].name)
-    }
-  }, [isProjectMode, projects, selectedProject])
-
-  const changeViewMode = (mode) => {
-    setViewMode(mode)
-    localStorage.setItem(STORAGE_KEY, mode)
+  const changeGroupMode = (mode) => {
+    setGroupMode(mode)
+    localStorage.setItem(GROUP_STORAGE_KEY, mode)
   }
 
-  function selectProject(name) {
-    setSelectedProject(name)
-    localStorage.setItem(PROJECT_STORAGE_KEY, name)
-  }
-
-  /** 카드의 프로젝트 배지를 누르면 프로젝트별 탭으로 */
+  /** 카드의 프로젝트 배지 → 프로젝트별 보기에서 그 프로젝트로 */
   const openProject = (name) => {
-    selectProject(name)
-    changeViewMode('project')
+    setCollapsedProjects((prev) => toggleInSet(prev, name, false))
+    changeGroupMode('project')
+    setFocusProject(name)
   }
 
-  const handleGenerate = async () => {
-    setGenerating(true)
+  useEffect(() => {
+    if (!focusProject || groupMode !== 'project') return
+    document.getElementById(`worklog-project-${focusProject}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setFocusProject(null)
+  }, [focusProject, groupMode])
+
+  // ===== AI =====
+
+  const handleEntryReview = async (log) => {
+    setGeneratingLogIds((prev) => toggleInSet(prev, log.id, true))
     try {
-      setDigest(await generateDigest(periodType, start, end))
-      showToast('정리했어요.', TOAST_TYPES.SUCCESS)
+      const updated = await generateEntryReview(log, logs)
+      setLogs((prev) => prev.map((l) => (l.id === updated.id ? updated : l)))
     } catch (e) {
-      showToast(e.message || '정리에 실패했어요.', TOAST_TYPES.ERROR)
+      showToast(e.message || 'AI 정리에 실패했어요.', TOAST_TYPES.ERROR)
     } finally {
-      setGenerating(false)
+      setGeneratingLogIds((prev) => toggleInSet(prev, log.id, false))
     }
   }
 
-  /** 기록 추가·수정·삭제 뒤 화면 갱신 */
-  const refreshAfterChange = async () => {
-    setModal(null)
-    setReloadKey((k) => k + 1)
-    await Promise.all([loadProjects(), isProjectMode ? null : loadPeriod()])
+  const handlePeriodDigest = async (periodType, start, end) => {
+    const key = digestKey(periodType, start)
+    setGeneratingPeriods((prev) => toggleInSet(prev, key, true))
+    try {
+      const digest = await generatePeriodDigest(periodType, start, end, logs, digests)
+      setDigests((prev) => new Map(prev).set(key, digest))
+    } catch (e) {
+      showToast(e.message || '요약에 실패했어요.', TOAST_TYPES.ERROR)
+    } finally {
+      setGeneratingPeriods((prev) => toggleInSet(prev, key, false))
+    }
   }
+
+  // ===== 기록 추가·수정·삭제 =====
 
   const handleSave = async (input) => {
     try {
       if (modal?.log) await updateWorkLog(modal.log.id, input)
       else await createWorkLog(input)
-      await refreshAfterChange()
+      // 날짜·프로젝트가 바뀌면 묶음 순서가 달라지므로 다시 불러온다
+      await load()
+      setModal(null)
     } catch (e) {
       showToast(e.message || '저장에 실패했어요.', TOAST_TYPES.ERROR)
     }
@@ -161,207 +145,276 @@ export default function WorkLogView() {
   const handleDelete = async () => {
     try {
       await deleteWorkLog(modal.log.id)
-      await refreshAfterChange()
+      setLogs((prev) => prev.filter((l) => l.id !== modal.log.id))
+      setModal(null)
     } catch (e) {
       showToast(e.message || '삭제에 실패했어요.', TOAST_TYPES.ERROR)
     }
   }
 
-  const filteredLogs = kindFilter === 'all' ? logs : logs.filter((l) => l.kind === kindFilter)
-  const counts = isProjectMode
-    ? (() => {
-        const p = projects.find((x) => x.name === selectedProject)
-        return { work: p?.work ?? 0, study: p?.study ?? 0 }
-      })()
-    : { work: logs.filter((l) => l.kind === 'work').length, study: logs.filter((l) => l.kind === 'study').length }
+  // ===== 묶기 =====
 
-  // 주간·월간: 날짜별로 묶기
-  const logsByDate = useMemo(() => {
-    const map = new Map()
-    filteredLogs.forEach((l) => {
-      if (!map.has(l.logDate)) map.set(l.logDate, [])
-      map.get(l.logDate).push(l)
-    })
-    return [...map.entries()]
-  }, [filteredLogs])
-
-  const projectOptions = projects.filter((p) => p.name !== NO_PROJECT).map((p) => p.name)
-
-  const formatDayHeader = (key) => {
-    const d = parseDateKey(key)
-    return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEKDAYS[d.getDay()]})`
-  }
-
-  const kindFilterChips = (
-    <div className="flex flex-wrap items-center gap-2">
-      {KIND_FILTERS.map((f) => (
-        <button
-          key={f.id}
-          type="button"
-          onClick={() => setKindFilter(f.id)}
-          className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
-            kindFilter === f.id ? 'bg-gray-800 text-white border-gray-800' : 'bg-white text-gray-600 border-gray-300'
-          }`}
-        >
-          {f.label}
-          {f.id !== 'all' && <span className="ml-1 opacity-70">{counts[f.id]}</span>}
-        </button>
-      ))}
-    </div>
+  const filteredLogs = useMemo(
+    () => (kindFilter === 'all' ? logs : logs.filter((l) => l.kind === kindFilter)),
+    [logs, kindFilter],
+  )
+  const counts = useMemo(
+    () => ({ work: logs.filter((l) => l.kind === 'work').length, study: logs.filter((l) => l.kind === 'study').length }),
+    [logs],
   )
 
+  /** 요약과 비교할 기간 전체 기록 수 (거르기와 상관없이 전체 기준) */
+  const countInRange = useCallback(
+    (start, end) => logs.filter((l) => l.logDate >= start && l.logDate <= end).length,
+    [logs],
+  )
+
+  // 날짜별: 월 → 주 → 날짜 (모두 최신순)
+  const dateGroups = useMemo(() => {
+    const months = []
+    for (const log of filteredLogs) {
+      const month = getPeriodRange('monthly', log.logDate)
+      let m = months[months.length - 1]
+      if (!m || m.start !== month.start) {
+        m = { ...month, weeks: [], count: 0 }
+        months.push(m)
+      }
+      const week = getPeriodRange('weekly', log.logDate)
+      let w = m.weeks[m.weeks.length - 1]
+      if (!w || w.start !== week.start) {
+        w = { ...week, days: [], count: 0 }
+        m.weeks.push(w)
+      }
+      let d = w.days[w.days.length - 1]
+      if (!d || d.date !== log.logDate) {
+        d = { date: log.logDate, logs: [] }
+        w.days.push(d)
+      }
+      d.logs.push(log)
+      w.count++
+      m.count++
+    }
+    return months
+  }, [filteredLogs])
+
+  // 프로젝트별: 최근 기록이 있는 프로젝트부터, 프로젝트 없음은 맨 뒤
+  const projectGroups = useMemo(() => {
+    const map = new Map()
+    for (const log of filteredLogs) {
+      const key = log.project || NO_PROJECT
+      if (!map.has(key)) map.set(key, { name: key, logs: [], work: 0, study: 0 })
+      const p = map.get(key)
+      p.logs.push(log)
+      p[log.kind === 'study' ? 'study' : 'work']++
+    }
+    return [...map.values()].sort((a, b) =>
+      a.name === NO_PROJECT ? 1 : b.name === NO_PROJECT ? -1 : b.logs[0].logDate.localeCompare(a.logs[0].logDate),
+    )
+  }, [filteredLogs])
+
+  const projectOptions = useMemo(
+    () => [...new Set(logs.map((l) => l.project).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [logs],
+  )
+
+  // ===== 렌더 =====
+
+  const renderCard = (log, { showDate = false, showProject = true } = {}) => (
+    <WorkLogCard
+      key={log.id}
+      log={log}
+      showDate={showDate}
+      showProject={showProject}
+      generating={generatingLogIds.has(log.id)}
+      onGenerate={() => handleEntryReview(log)}
+      onEdit={() => setModal({ log })}
+      onProjectClick={openProject}
+    />
+  )
+
+  /** 월·주 헤더의 요약 버튼 + 펼친 요약 패널 */
+  const renderSummaryToggle = (periodType, start, end) => {
+    const key = digestKey(periodType, start)
+    const has = digests.has(key)
+    const isOpen = openSummaries.has(key)
+    return (
+      <button
+        type="button"
+        onClick={() => setOpenSummaries((prev) => toggleInSet(prev, key, !isOpen))}
+        className={`shrink-0 text-xs px-2.5 py-1 rounded-md border transition-colors ${
+          isOpen
+            ? 'bg-indigo-600 text-white border-indigo-600'
+            : has
+              ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+              : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'
+        }`}
+      >
+        📊 {periodType === 'weekly' ? '주간 요약' : '월간 요약'}
+        {has && !isOpen ? ' ✓' : ''}
+      </button>
+    )
+  }
+
+  const renderSummaryPanel = (periodType, start, end) => {
+    const key = digestKey(periodType, start)
+    if (!openSummaries.has(key)) return null
+    return (
+      <WorkLogPeriodSummary
+        periodType={periodType}
+        periodLabel={formatPeriodLabel(periodType, start, end)}
+        digest={digests.get(key) ?? null}
+        logCount={countInRange(start, end)}
+        generating={generatingPeriods.has(key)}
+        onGenerate={() => handlePeriodDigest(periodType, start, end)}
+        onClose={() => setOpenSummaries((prev) => toggleInSet(prev, key, false))}
+      />
+    )
+  }
+
+  const renderDateView = () =>
+    dateGroups.map((month) => (
+      <section key={month.start} className="space-y-4">
+        <div className="sticky top-0 z-10 -mx-1 px-1 py-2 bg-white/90 backdrop-blur flex items-center gap-3 border-b border-gray-200">
+          <h2 className="text-lg font-bold text-gray-800">{formatPeriodLabel('monthly', month.start, month.end)}</h2>
+          <span className="text-sm text-gray-400">{month.count}건</span>
+          <div className="flex-1" />
+          {renderSummaryToggle('monthly', month.start, month.end)}
+        </div>
+        {renderSummaryPanel('monthly', month.start, month.end)}
+
+        {month.weeks.map((week) => (
+          <div key={week.start} className="space-y-3 pl-3 border-l-2 border-gray-100">
+            <div className="flex items-center gap-3">
+              <h3 className="text-sm font-semibold text-gray-600">
+                {formatPeriodLabel('weekly', week.start, week.end)}
+                {week.start <= today && today <= week.end && (
+                  <span className="ml-1.5 text-[11px] font-normal px-1.5 py-0.5 rounded bg-gray-800 text-white">이번 주</span>
+                )}
+              </h3>
+              <span className="text-xs text-gray-400">{week.count}건</span>
+              <div className="flex-1" />
+              {renderSummaryToggle('weekly', week.start, week.end)}
+            </div>
+            {renderSummaryPanel('weekly', week.start, week.end)}
+
+            {week.days.map((day) => (
+              <div key={day.date} className="space-y-2">
+                <p className={`text-xs font-medium ${day.date === today ? 'text-gray-900' : 'text-gray-400'}`}>
+                  {formatDayLabel(day.date)}
+                  {day.date === today && ' · 오늘'}
+                </p>
+                {day.logs.map((log) => renderCard(log))}
+              </div>
+            ))}
+          </div>
+        ))}
+      </section>
+    ))
+
+  const renderProjectView = () =>
+    projectGroups.map((project) => {
+      const collapsed = collapsedProjects.has(project.name)
+      const isNone = project.name === NO_PROJECT
+      const last = project.logs[0].logDate
+      const first = project.logs[project.logs.length - 1].logDate
+      return (
+        <section key={project.name} id={`worklog-project-${project.name}`} className="space-y-3 scroll-mt-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 border-b border-gray-200">
+            <button
+              type="button"
+              onClick={() => setCollapsedProjects((prev) => toggleInSet(prev, project.name, !collapsed))}
+              className="flex items-center gap-2 text-left"
+            >
+              <span className="text-gray-400 text-xs w-3">{collapsed ? '▶' : '▼'}</span>
+              <h2 className={`text-lg font-bold ${isNone ? 'text-gray-400' : 'text-gray-800'}`}>
+                📁 {isNone ? '프로젝트 없음' : project.name}
+              </h2>
+            </button>
+            <span className="text-xs text-gray-400">
+              {project.logs.length}건 · 💼 {project.work} · 📚 {project.study} · {first === last ? last : `${first} ~ ${last}`}
+            </span>
+            <div className="flex-1" />
+            {!isNone && (
+              <button
+                type="button"
+                onClick={() => setModal({ log: null, project: project.name })}
+                className="text-xs px-2.5 py-1 rounded-md border border-gray-300 text-gray-600 hover:bg-gray-50"
+              >
+                + 이 프로젝트에 기록
+              </button>
+            )}
+          </div>
+          {!collapsed && (
+            <div className="space-y-2 pl-5">{project.logs.map((log) => renderCard(log, { showDate: true, showProject: false }))}</div>
+          )}
+        </section>
+      )
+    })
+
   return (
-    <div className="max-w-6xl mx-auto">
+    <div className="max-w-4xl mx-auto">
       <ViewPageTitle icon="🗂️" title="업무일지">
         <p className="text-gray-500 text-sm">
-          Claude와 정리한 업무와 개인 공부를 모아 매일·주간·월간으로 요약하고, 다음에 공부하거나 생각해 볼 방향을 제안해요.
-          프로젝트별로 모아 업무 흐름도 볼 수 있어요.
+          Claude와 정리한 업무와 개인 공부를 한곳에서 봐요. 기록마다 AI 정리를, 주·월마다 요약을 만들 수 있어요.
         </p>
       </ViewPageTitle>
 
-      {/* 보기 종류 + 기간 이동 */}
-      <div className="flex flex-wrap items-center gap-3 mb-4">
-        <div className="flex flex-wrap rounded-lg border border-gray-300 overflow-hidden bg-white">
-          {PERIOD_TABS.map((t) => (
+      {/* 묶는 방식 · 거르기 · 추가 */}
+      <div className="flex flex-wrap items-center gap-3 mb-6">
+        <div className="flex rounded-lg border border-gray-300 overflow-hidden bg-white">
+          {GROUP_MODES.map((m) => (
             <button
-              key={t.id}
+              key={m.id}
               type="button"
-              onClick={() => changeViewMode(t.id)}
+              onClick={() => changeGroupMode(m.id)}
               className={`px-4 py-2 text-sm font-medium transition-colors ${
-                viewMode === t.id ? 'bg-gray-800 text-white' : 'text-gray-600 hover:bg-gray-50'
+                groupMode === m.id ? 'bg-gray-800 text-white' : 'text-gray-600 hover:bg-gray-50'
               }`}
             >
-              {t.label}
+              {m.label}
             </button>
           ))}
         </div>
-        {isProjectMode ? (
-          kindFilterChips
-        ) : (
-          <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          {KIND_FILTERS.map((f) => (
             <button
+              key={f.id}
               type="button"
-              onClick={() => setAnchorDate((d) => shiftPeriod(periodType, d, -1))}
-              className="w-9 h-9 rounded-lg border border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
-              aria-label="이전"
+              onClick={() => setKindFilter(f.id)}
+              className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
+                kindFilter === f.id ? 'bg-gray-800 text-white border-gray-800' : 'bg-white text-gray-600 border-gray-300'
+              }`}
             >
-              ◀
+              {f.label}
+              {f.id !== 'all' && <span className="ml-1 opacity-70">{counts[f.id]}</span>}
             </button>
-            <span className="px-3 text-base font-semibold text-gray-800 min-w-[12rem] text-center">{periodLabel}</span>
-            <button
-              type="button"
-              onClick={() => setAnchorDate((d) => shiftPeriod(periodType, d, 1))}
-              className="w-9 h-9 rounded-lg border border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
-              aria-label="다음"
-            >
-              ▶
-            </button>
-            {!isCurrent && (
-              <button
-                type="button"
-                onClick={() => setAnchorDate(today)}
-                className="ml-1 px-3 h-9 rounded-lg border border-gray-300 bg-white text-sm text-gray-600 hover:bg-gray-50"
-              >
-                오늘
-              </button>
-            )}
-          </div>
-        )}
+          ))}
+        </div>
+        <div className="flex-1" />
+        <button
+          type="button"
+          onClick={() => setModal({ log: null })}
+          className="px-4 py-2 rounded-lg bg-gray-800 text-white text-sm font-medium hover:bg-gray-900"
+        >
+          + 기록 추가
+        </button>
       </div>
 
-      {isProjectMode ? (
-        <WorkLogProjectPanel
-          projects={projects}
-          selected={selectedProject}
-          onSelect={selectProject}
-          kindFilter={kindFilter}
-          reloadKey={reloadKey}
-          onEdit={(log) => setModal({ log })}
-          onAdd={() => setModal({ log: null, project: selectedProject })}
-        />
+      {loading ? (
+        <p className="text-sm text-gray-400 py-10 text-center">불러오는 중…</p>
+      ) : filteredLogs.length === 0 ? (
+        <p className="text-sm text-gray-500 py-12 px-6 text-center bg-white rounded-xl border border-dashed border-gray-200 leading-relaxed">
+          아직 기록이 없어요. Claude에게 "오늘 업무 포실이 업무일지에 정리해줘"라고 하거나 직접 기록을 추가해 보세요.
+        </p>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-          {/* 기록 목록 */}
-          <section className="space-y-3 order-2 lg:order-1">
-            <div className="flex flex-wrap items-center gap-2">
-              {kindFilterChips}
-              <div className="flex-1" />
-              <button
-                type="button"
-                onClick={() => setModal({ log: null })}
-                className="px-3 py-1.5 rounded-lg bg-white border border-gray-300 text-sm text-gray-700 hover:bg-gray-50"
-              >
-                + 기록 추가
-              </button>
-            </div>
-
-            {loading ? (
-              <p className="text-sm text-gray-400 py-6 text-center">불러오는 중…</p>
-            ) : filteredLogs.length === 0 ? (
-              <p className="text-sm text-gray-400 py-6 text-center bg-white rounded-xl border border-dashed border-gray-200">
-                기록이 없어요.
-              </p>
-            ) : periodType === 'daily' ? (
-              filteredLogs.map((log) => (
-                <WorkLogCard
-                  key={log.id}
-                  log={log}
-                  collapsed={false}
-                  onEdit={() => setModal({ log })}
-                  onProjectClick={openProject}
-                />
-              ))
-            ) : (
-              logsByDate.map(([dateKey, dayLogs]) => (
-                <div key={dateKey} className="space-y-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAnchorDate(dateKey)
-                      changeViewMode('daily')
-                    }}
-                    className="flex items-center gap-2 text-sm font-semibold text-gray-600 hover:text-gray-900"
-                    title="이 날 보기"
-                  >
-                    {formatDayHeader(dateKey)}
-                    {dailyDigestDates.includes(dateKey) && (
-                      <span className="text-[11px] font-normal px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">정리됨</span>
-                    )}
-                  </button>
-                  {dayLogs.map((log) => (
-                    <WorkLogCard
-                      key={log.id}
-                      log={log}
-                      collapsed
-                      onEdit={() => setModal({ log })}
-                      onProjectClick={openProject}
-                    />
-                  ))}
-                </div>
-              ))
-            )}
-          </section>
-
-          {/* AI 정리 */}
-          <div className="order-1 lg:order-2 lg:sticky lg:top-4 self-start w-full">
-            <WorkLogDigestCard
-              key={`${periodType}-${start}`}
-              periodType={periodType}
-              periodLabel={periodLabel}
-              digest={digest}
-              logCount={logs.length}
-              generating={generating}
-              onGenerate={handleGenerate}
-            />
-          </div>
-        </div>
+        <div className="space-y-8">{groupMode === 'project' ? renderProjectView() : renderDateView()}</div>
       )}
 
       {modal && (
         <WorkLogEntryModal
           initial={modal.log}
-          defaultDate={isProjectMode || periodType === 'daily' ? (isProjectMode ? today : start) : isCurrent ? today : start}
-          defaultProject={modal.project && modal.project !== NO_PROJECT ? modal.project : ''}
+          defaultDate={today}
+          defaultProject={modal.project ?? ''}
           projectOptions={projectOptions}
           onSave={handleSave}
           onDelete={modal.log ? handleDelete : undefined}
