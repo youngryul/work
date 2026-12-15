@@ -42,6 +42,8 @@ import {
   saveTodayViewSettings,
 } from '../services/todayViewSettingsService.js'
 import { openPomodoroForTask } from '../constants/pomodoro.js'
+import { supabase } from '../config/supabase.js'
+import { useAuth } from '../contexts/AuthContext.jsx'
 
 /** 섹션 표시 순서: 오전 → 오후 → 퇴근 후 → 언제든 */
 const SECTION_ORDER = [...TIME_SLOTS.map((slot) => slot.key), UNASSIGNED_SLOT_KEY]
@@ -84,6 +86,7 @@ const getYesterdayDateString = () => {
  * @param {{ appTheme?: string }} props
  */
 export default function TodayView({ appTheme = APP_THEMES.POSILY }) {
+  const { user } = useAuth()
   const [tasks, setTasks] = useState([])
   /** 완료 애니메이션 중인 할 일 ID (목록에서 유지) */
   const [completingTaskIds, setCompletingTaskIds] = useState(() => new Set())
@@ -279,6 +282,51 @@ export default function TodayView({ appTheme = APP_THEMES.POSILY }) {
       }
     }
   }, [])
+
+  // 완료 애니메이션·드래그 진행 여부 (Realtime 콜백에서 최신 값을 보기 위해 ref로 보관)
+  const isInteractingRef = useRef(false)
+  useEffect(() => {
+    isInteractingRef.current = completingTaskIds.size > 0 || draggedTaskId !== null
+  }, [completingTaskIds, draggedTaskId])
+
+  // Realtime: tasks 테이블 변경(포실이펫 완료 등)을 받아 오늘 할 일을 조용히 다시 불러오기
+  // 웹 자신의 변경도 echo로 돌아오지만, 같은 데이터로 덮어쓰므로 문제 없음
+  useEffect(() => {
+    if (!user?.id) return undefined
+
+    let debounceTimer = null
+    const scheduleRefetch = () => {
+      clearTimeout(debounceTimer)
+      // 여러 행이 한꺼번에 바뀌어도 한 번만 조회
+      debounceTimer = setTimeout(async () => {
+        // 완료 애니메이션·드래그 중이면 끝날 때까지 미룸 (완료 숫자 이중 집계·순서 튐 방지)
+        if (isInteractingRef.current) {
+          scheduleRefetch()
+          return
+        }
+        try {
+          const todayTasks = await getTodayTasks()
+          setTasks(todayTasks)
+        } catch (error) {
+          console.warn('Realtime 할 일 재조회 실패:', error)
+        }
+      }, 400)
+    }
+
+    const channel = supabase
+      .channel(`today-tasks-${user.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tasks', filter: `user_id=eq.${user.id}` },
+        scheduleRefetch
+      )
+      .subscribe()
+
+    return () => {
+      clearTimeout(debounceTimer)
+      supabase.removeChannel(channel)
+    }
+  }, [user?.id])
 
   /**
    * 완료 애니메이션 시작 (카드는 목록에 유지, 완료 숫자만 즉시 반영)
