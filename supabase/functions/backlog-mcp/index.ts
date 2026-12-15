@@ -1,5 +1,6 @@
 // Supabase Edge Function: 포실이 백로그 MCP 서버
 // Claude(claude.ai 커스텀 커넥터, Claude Code)에서 대화 내용을 백로그 할 일로 바로 등록하기 위한 MCP 서버
+// + 대학원 노트(graduate_notes) 읽기 도구: 시험 대비·과목 정리 질문에 쓴다
 // - 프로토콜: MCP Streamable HTTP (상태 없는 JSON-RPC 응답)
 // - 인증: 사용자별 연결 키 psl_... (설계: BACKLOG_MCP_KEYS_DESIGN.md)
 //   · Authorization: Bearer psl_... 헤더 (Claude Code 권장, URL에 키가 남지 않음)
@@ -18,7 +19,7 @@ import {
 } from '../_shared/posiliKey.ts'
 
 const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
-const SERVER_INFO = { name: 'posili-backlog', version: '1.4.0' }
+const SERVER_INFO = { name: 'posili-backlog', version: '1.5.0' }
 const MAX_ITEMS_PER_CALL = 30
 const SYSTEM_CATEGORY_DAILY = '일상'
 
@@ -196,6 +197,57 @@ const TOOLS = [
         limit: { type: 'number', description: '최대 개수 (기본 20)' },
       },
       required: ['keyword'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'list_graduate_subjects',
+    description:
+      '포실이 대학원 노트에 기록된 학기·과목 목록을 예습/강의/복습 노트 수, 첫·마지막 기록일과 함께 조회합니다. ' +
+      '시험 대비나 과목 정리를 시작할 때 먼저 호출해 정확한 semester_id 와 subject_name 을 확인하세요.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'list_graduate_notes',
+    description:
+      '대학원 노트를 본문 전체와 함께 날짜순으로 가져옵니다. 기말고사 대비, 과목 요약, 예상 문제 만들기처럼 ' +
+      '한 과목의 기록을 통째로 읽어야 할 때 사용합니다. 분량이 많으면 일부만 오므로 from/to 나 category 로 나눠 다시 부르세요.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        subject_name: { type: 'string', description: '과목 이름 (list_graduate_subjects 결과 그대로)' },
+        semester_id: { type: 'string', description: '학기 id (예: 2026-2). 생략하면 모든 학기' },
+        category: { type: 'string', enum: ['preview', 'lecture', 'review'], description: '예습/강의/복습. 생략하면 전체' },
+        from: { type: 'string', description: 'YYYY-MM-DD 이후 노트만 (선택)' },
+        to: { type: 'string', description: 'YYYY-MM-DD 이전 노트만 (선택)' },
+      },
+      required: ['subject_name'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'search_graduate_notes',
+    description:
+      '대학원 노트의 제목·본문에서 키워드를 찾아 해당 부분 앞뒤 문맥과 함께 돌려줍니다. 예: "칸트 정언명령 어디서 배웠지?"',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        keyword: { type: 'string', description: '찾을 단어' },
+        subject_name: { type: 'string', description: '이 과목에서만 찾기 (선택)' },
+        limit: { type: 'number', description: '최대 노트 수 (기본 20)' },
+      },
+      required: ['keyword'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'get_graduate_note',
+    description: '대학원 노트 한 건의 본문 전체를 가져옵니다. note_id 는 search_graduate_notes 결과의 id 를 씁니다.',
+    inputSchema: {
+      type: 'object',
+      properties: { note_id: { type: 'string', description: '노트 id (uuid)' } },
+      required: ['note_id'],
     },
     annotations: { readOnlyHint: true },
   },
@@ -490,6 +542,193 @@ async function listWorklogProjects(caller: Caller) {
   return [...map.entries()].map(([name, v]) => `- ${name} (${v.count}건, 마지막 ${v.last})`).join('\n')
 }
 
+// ===== 대학원 노트 (읽기 전용) =====
+
+/** 한 번의 응답에 담을 본문 최대 길이 (넘으면 앞에서부터 자르고 나눠 부르라고 안내) */
+const MAX_GRADUATE_RESPONSE = 80000
+const GRADUATE_CATEGORY_LABEL: Record<string, string> = { preview: '예습', lecture: '강의', review: '복습' }
+
+type GraduateBlock = { type?: string; content?: string }
+type GraduateNoteRow = {
+  id: string
+  semester_id: string
+  subject_name: string
+  category: string
+  title: string
+  content: GraduateBlock[] | null
+  note_date: string
+}
+
+/** 블록 배열을 마크다운으로 (웹의 '텍스트 복사'와 같은 규칙) */
+function graduateBlocksToText(blocks: GraduateBlock[] | null): string {
+  const lines: string[] = []
+  for (const block of Array.isArray(blocks) ? blocks : []) {
+    const content = String(block?.content ?? '').trimEnd()
+    switch (block?.type) {
+      case 'h1':
+        if (content) lines.push(`# ${content}`)
+        break
+      case 'h2':
+        if (content) lines.push(`## ${content}`)
+        break
+      case 'paragraph':
+        lines.push(content)
+        break
+      case 'image':
+        if (content) lines.push(`[이미지] ${content}`)
+        break
+      case 'divider':
+        lines.push('---')
+        break
+    }
+  }
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+function graduateHead(n: GraduateNoteRow): string {
+  return `### ${n.note_date} [${GRADUATE_CATEGORY_LABEL[n.category] ?? n.category}] ${n.title || '(제목 없음)'} — ${n.subject_name} (${n.semester_id}, id: ${n.id})`
+}
+
+const GRADUATE_COLUMNS = 'id, semester_id, subject_name, category, title, content, note_date'
+
+async function listGraduateSubjects(caller: Caller) {
+  const { data, error } = await supabase
+    .from('graduate_notes')
+    .select('semester_id, subject_name, category, note_date')
+    .eq('user_id', caller.userId)
+    .order('note_date', { ascending: true })
+    .limit(5000)
+  if (error) throw new Error(`대학원 노트 조회 실패: ${error.message}`)
+  if (!data || data.length === 0) return '아직 대학원 노트가 없습니다.'
+
+  // 학기 → 과목 → 카테고리별 개수
+  const map = new Map<string, { semester: string; subject: string; counts: Record<string, number>; first: string; last: string }>()
+  for (const row of data as { semester_id: string; subject_name: string; category: string; note_date: string }[]) {
+    const key = `${row.semester_id}\u0000${row.subject_name}`
+    let cur = map.get(key)
+    if (!cur) {
+      cur = { semester: row.semester_id, subject: row.subject_name, counts: {}, first: row.note_date, last: row.note_date }
+      map.set(key, cur)
+    }
+    cur.counts[row.category] = (cur.counts[row.category] ?? 0) + 1
+    cur.last = row.note_date
+  }
+  return [...map.values()]
+    .sort((a, b) => b.semester.localeCompare(a.semester) || a.subject.localeCompare(b.subject))
+    .map((s) => {
+      const counts = ['preview', 'lecture', 'review']
+        .map((c) => `${GRADUATE_CATEGORY_LABEL[c]} ${s.counts[c] ?? 0}`)
+        .join(' · ')
+      return `- [${s.semester}] ${s.subject}: ${counts} (${s.first} ~ ${s.last})`
+    })
+    .join('\n')
+}
+
+async function listGraduateNotes(
+  caller: Caller,
+  args: { subject_name?: string; semester_id?: string; category?: string; from?: string; to?: string },
+) {
+  const subject = String(args?.subject_name ?? '').trim()
+  if (!subject) throw new Error('subject_name 이 필요합니다. list_graduate_subjects 로 과목 이름을 확인하세요.')
+  if (args?.from && !DATE_RE.test(String(args.from))) throw new Error('from 형식이 잘못되었습니다 (YYYY-MM-DD).')
+  if (args?.to && !DATE_RE.test(String(args.to))) throw new Error('to 형식이 잘못되었습니다 (YYYY-MM-DD).')
+
+  let query = supabase
+    .from('graduate_notes')
+    .select(GRADUATE_COLUMNS)
+    .eq('user_id', caller.userId)
+    .eq('subject_name', subject)
+    .order('note_date', { ascending: true })
+    .order('created_at', { ascending: true })
+    .limit(300)
+  if (args?.semester_id) query = query.eq('semester_id', String(args.semester_id))
+  if (args?.category && GRADUATE_CATEGORY_LABEL[args.category]) query = query.eq('category', args.category)
+  if (args?.from) query = query.gte('note_date', String(args.from))
+  if (args?.to) query = query.lte('note_date', String(args.to))
+
+  const { data, error } = await query
+  if (error) throw new Error(`대학원 노트 조회 실패: ${error.message}`)
+  if (!data || data.length === 0) return `'${subject}' 조건에 맞는 노트가 없습니다. list_graduate_subjects 로 이름을 확인해 보세요.`
+
+  // 응답이 너무 커지지 않도록 앞에서부터 채우고, 남은 건 날짜를 알려 나눠 부르게 한다
+  const parts: string[] = []
+  let size = 0
+  let shown = 0
+  for (const n of data as GraduateNoteRow[]) {
+    const text = `${graduateHead(n)}\n${graduateBlocksToText(n.content) || '(본문 없음)'}`
+    if (shown > 0 && size + text.length > MAX_GRADUATE_RESPONSE) break
+    parts.push(text)
+    size += text.length
+    shown++
+  }
+  const rows = data as GraduateNoteRow[]
+  const rest = rows.length - shown
+  const tail = rest > 0
+    ? `\n\n(분량이 많아 ${rest}건은 생략했습니다. 이어서 보려면 from: ${rows[shown].note_date} 로 다시 부르세요.)`
+    : ''
+  return `'${subject}' 노트 ${rows.length}건 중 ${shown}건\n\n${parts.join('\n\n')}${tail}`
+}
+
+/** 본문에서 키워드 주변 문맥을 몇 군데 뽑는다 */
+function snippetsAround(text: string, keyword: string, max = 3, radius = 80): string[] {
+  const lower = text.toLowerCase()
+  const key = keyword.toLowerCase()
+  const out: string[] = []
+  let idx = lower.indexOf(key)
+  while (idx !== -1 && out.length < max) {
+    const start = Math.max(0, idx - radius)
+    const end = Math.min(text.length, idx + key.length + radius)
+    out.push(`…${text.slice(start, end).replace(/\s+/g, ' ')}…`)
+    idx = lower.indexOf(key, end)
+  }
+  return out
+}
+
+async function searchGraduateNotes(caller: Caller, args: { keyword?: string; subject_name?: string; limit?: number }) {
+  const keyword = String(args?.keyword ?? '').trim()
+  if (!keyword) throw new Error('keyword 가 비어 있습니다.')
+  const limit = Math.min(Math.max(Number(args?.limit) || 20, 1), 50)
+
+  // 본문이 jsonb 블록이라 DB 필터 대신 가져와서 텍스트로 바꾼 뒤 찾는다 (개인 노트라 양이 많지 않음)
+  let query = supabase
+    .from('graduate_notes')
+    .select(GRADUATE_COLUMNS)
+    .eq('user_id', caller.userId)
+    .order('note_date', { ascending: false })
+    .limit(2000)
+  if (args?.subject_name) query = query.eq('subject_name', String(args.subject_name).trim())
+
+  const { data, error } = await query
+  if (error) throw new Error(`대학원 노트 검색 실패: ${error.message}`)
+
+  const hits: string[] = []
+  for (const n of (data ?? []) as GraduateNoteRow[]) {
+    const body = graduateBlocksToText(n.content)
+    const inTitle = n.title.toLowerCase().includes(keyword.toLowerCase())
+    const snippets = snippetsAround(body, keyword)
+    if (!inTitle && snippets.length === 0) continue
+    hits.push([graduateHead(n), ...snippets.map((s) => `- ${s}`)].join('\n'))
+    if (hits.length >= limit) break
+  }
+  if (hits.length === 0) return `'${keyword}' 가 들어간 대학원 노트가 없습니다.`
+  return `'${keyword}' 검색 결과 ${hits.length}건 (최신순). 전체 본문은 get_graduate_note 로 보세요.\n\n${hits.join('\n\n')}`
+}
+
+async function getGraduateNote(caller: Caller, args: { note_id?: string }) {
+  const id = String(args?.note_id ?? '').trim()
+  if (!id) throw new Error('note_id 가 필요합니다.')
+  const { data, error } = await supabase
+    .from('graduate_notes')
+    .select(GRADUATE_COLUMNS)
+    .eq('user_id', caller.userId)
+    .eq('id', id)
+    .maybeSingle()
+  if (error) throw new Error(`대학원 노트 조회 실패: ${error.message}`)
+  if (!data) throw new Error('해당 id 의 노트를 찾을 수 없습니다.')
+  const n = data as GraduateNoteRow
+  return `${graduateHead(n)}\n${graduateBlocksToText(n.content) || '(본문 없음)'}`
+}
+
 async function callTool(caller: Caller, name: string, args: Record<string, unknown>): Promise<string> {
   if (!(await consume(caller, minuteBucket(), 1, TOOL_CALLS_PER_MINUTE))) {
     throw new Error(`요청이 너무 많습니다. 도구는 1분에 ${TOOL_CALLS_PER_MINUTE}번까지 쓸 수 있으니 잠시 후 다시 시도해 주세요.`)
@@ -514,6 +753,14 @@ async function callTool(caller: Caller, name: string, args: Record<string, unkno
       return await listWorklogProjects(caller)
     case 'search_worklogs':
       return await searchWorklogs(caller, args as { keyword?: string; limit?: number })
+    case 'list_graduate_subjects':
+      return await listGraduateSubjects(caller)
+    case 'list_graduate_notes':
+      return await listGraduateNotes(caller, args as Parameters<typeof listGraduateNotes>[1])
+    case 'search_graduate_notes':
+      return await searchGraduateNotes(caller, args as { keyword?: string; subject_name?: string; limit?: number })
+    case 'get_graduate_note':
+      return await getGraduateNote(caller, args as { note_id?: string })
     default:
       throw new Error(`알 수 없는 도구: ${name}`)
   }
@@ -547,7 +794,11 @@ async function handleMessage(caller: Caller, msg: JsonRpcRequest): Promise<Recor
           'summary 는 "## 한 일 / ## 결정·알게 된 것 / ## 다음 할 일" 형식의 마크다운으로 쓰고, 만든 문서·아티팩트 주소는 links 에 넣습니다. ' +
           'project 에는 업무 묶음 이름을 넣되 list_worklog_projects 로 기존 이름을 확인해 같은 이름을 쓰세요. ' +
           '먼저 list_worklogs 로 같은 날 같은 주제가 있는지 보고, 등록 전에 초안을 사용자에게 보여 주고 확인을 받으세요. ' +
-          '"다음 할 일"을 백로그에도 넣을지는 따로 물어보세요.',
+          '"다음 할 일"을 백로그에도 넣을지는 따로 물어보세요.\n' +
+          '- 대학원 노트(읽기 전용): 사용자가 대학원 수업·시험 대비를 물으면 list_graduate_subjects 로 과목을 확인하고 ' +
+          'list_graduate_notes 로 해당 과목 노트를 전부 읽은 뒤 답하세요. 예습/강의/복습 노트가 있으며, ' +
+          '시험 대비 요청이면 주제별 핵심 정리 → 자주 나온 개념 → 예상 문제(서술형 포함)와 모범 답안 순으로 만들고, ' +
+          '노트에 없는 내용을 보탤 때는 "노트 밖 보충"이라고 표시하세요. 특정 개념은 search_graduate_notes 로 찾습니다.',
       })
     }
     case 'ping':
