@@ -6,7 +6,7 @@
 //   · GET  /me                    연결 확인 (키가 맞는지, 오늘 날짜)
 //   · GET  /today                 오늘 할 일 목록
 //   · POST /tasks/:id/complete    완료/완료 취소 { completed?: boolean } (기본 true)
-//   · POST /study-sessions        타이머 기록 { durationSeconds, taskId?, category?, clientId? }
+//   · POST /study-sessions        타이머 기록 { durationSeconds, taskId?, category?, source?, clientId? }
 // - SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 는 Edge Function 에 기본 제공됨
 // - DB 준비: supabase-pet-api.sql (award_jelly_for_user)
 // - 배포: supabase functions deploy pet-api --no-verify-jwt
@@ -22,8 +22,10 @@ const DEFAULT_CATEGORY_EMOJI = '📝'
 const PET_CALLS_PER_MINUTE = 60
 /** 타이머 기록 한 번의 최대 길이 (4시간) */
 const MAX_SESSION_SECONDS = 4 * 60 * 60
-/** 웹·앱 뽀모도로와 같은 source 값 → 통계·달력에서 함께 집계 */
+/** 웹·앱 뽀모도로와 같은 source 값 → 통계·달력에서 함께 집계 (source 를 안 보내는 옛 펫의 기본값) */
 const POMODORO_SOURCE = 'pomodoro'
+/** 펫이 고를 수 있는 source. study-timer 는 웹 포실이 타이머와 같아서 할 일 달력에도 쌓인다 */
+const ALLOWED_SOURCES = [POMODORO_SOURCE, 'study-timer']
 /** 웹 타이머 카테고리 (src/constants/studyTimerCategories.js 와 맞춘다) */
 const STUDY_CATEGORIES = ['book', 'study', 'exercise', 'coding']
 const DEFAULT_STUDY_CATEGORY = 'study'
@@ -175,6 +177,7 @@ async function addStudySession(caller: Caller, body: Record<string, unknown>) {
   }
 
   const category = STUDY_CATEGORIES.includes(String(body.category)) ? String(body.category) : DEFAULT_STUDY_CATEGORY
+  const source = ALLOWED_SOURCES.includes(String(body.source)) ? String(body.source) : POMODORO_SOURCE
 
   // 할 일과 연결된 기록이면 내 할 일인지 확인하고 제목을 함께 남긴다
   let taskId: string | null = null
@@ -209,7 +212,7 @@ async function addStudySession(caller: Caller, body: Record<string, unknown>) {
       user_id: caller.userId,
       study_date: todayKst(),
       duration_seconds: seconds,
-      source: POMODORO_SOURCE,
+      source,
       category,
       ...(taskId ? { task_id: taskId, task_title: taskTitle } : {}),
     })

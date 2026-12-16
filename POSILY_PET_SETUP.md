@@ -80,10 +80,10 @@ curl -H "Authorization: Bearer psl_..." https://<project>.supabase.co/functions/
 타이머가 끝났을 때 한 번 보낸다.
 
 ```json
-{ "durationSeconds": 1500, "taskId": "uuid(선택)", "category": "coding", "clientId": "uuid(권장)" }
+{ "durationSeconds": 1500, "taskId": "uuid(선택)", "category": "study", "source": "study-timer", "clientId": "uuid(권장)" }
 ```
 
-- `source` 는 웹·앱 뽀모도로와 같은 `pomodoro` 로 저장 → 공부 시간 통계·뽀모도로 요약에 함께 잡힌다.
+- `source`: `study-timer` (웹 포실이 타이머와 같음 → 할 일 달력·공부 시간 통계에 쌓임) 또는 `pomodoro` (뽀모도로 요약에만, 할 일 달력에서는 빠짐). 없거나 그 밖의 값은 `pomodoro` (옛 펫 호환). 포실이펫 v0.2.2부터 `study-timer` 를 보낸다.
 - `category`: `book | study | exercise | coding` (그 밖의 값은 `study`).
 - 날짜는 한국 시간 기준 오늘. 한 번에 최대 4시간.
 - 젤리: 10분당 1개 (`study_session:<id>` 로 중복 방지).
