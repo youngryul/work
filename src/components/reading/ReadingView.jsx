@@ -552,18 +552,17 @@ export default function ReadingView() {
                           <span className="font-semibold">💡 한줄 인사이트:</span> {book.oneLineInsight}
                         </div>
                       )}
-                      {book.isCompleted && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setNotesBook(book)
-                          }}
-                          className="mt-2 px-3 py-1.5 text-sm rounded-lg border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-colors"
-                        >
-                          그동안 쓴 내용 보기
-                        </button>
-                      )}
+                      {/* 완료 여부와 관계없이 그동안 쓴 메모를 모아볼 수 있음 */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setNotesBook(book)
+                        }}
+                        className="mt-2 px-3 py-1.5 text-sm rounded-lg border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-colors"
+                      >
+                        그동안 쓴 내용 보기
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -578,7 +577,7 @@ export default function ReadingView() {
             <h2 className="text-3xl font-bold text-gray-800">
               독서 기록 {selectedBook && `- ${selectedBook.title}`}
             </h2>
-            {selectedBook?.isCompleted && (
+            {selectedBook && (
               <button
                 type="button"
                 onClick={() => setNotesBook(selectedBook)}

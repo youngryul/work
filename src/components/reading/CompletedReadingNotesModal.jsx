@@ -24,7 +24,7 @@ export function collectReadingNotes(records) {
 }
 
 /**
- * 완료된 책의 독서 메모를 전체 합쳐 보여주는 모달
+ * 책의 독서 메모를 전체 합쳐 보여주는 모달 (읽는 중·완료한 책 모두)
  * @param {{
  *   book: object,
  *   onClose: () => void,
