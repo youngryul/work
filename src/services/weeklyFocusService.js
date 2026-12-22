@@ -45,6 +45,36 @@ export async function getWeeklyFocusBoard(date = new Date()) {
   return buildWeeklyFocusBoard((data || []).map(parseWeeklyFocus), date)
 }
 
+/** 전체 주간 기록 (최근 주 먼저) */
+export async function getWeeklyFocusHistory() {
+  const userId = await getCurrentUserId()
+  if (!userId) return []
+
+  const { data, error } = await supabase
+    .from(TABLE)
+    .select(COLUMNS)
+    .eq('user_id', userId)
+    .order('week_start', { ascending: false })
+
+  if (error) throw error
+  return (data || []).map(parseWeeklyFocus)
+}
+
+/** 목표 이름이 바뀌면 그 목표로 적은 기록도 맞춘다 */
+export async function renameWeeklyFocusGoal(previousTitle, nextTitle) {
+  const userId = await getCurrentUserId()
+  if (!userId) throw new Error('로그인이 필요합니다.')
+
+  const { error } = await supabase
+    .from(TABLE)
+    .update({ goal_text: nextTitle })
+    .eq('user_id', userId)
+    .eq('goal_text', previousTitle)
+
+  if (error) throw error
+  notifyChanged()
+}
+
 /**
  * 한 주의 행동 저장 (이미 있으면 내용만 바꾸고 완료 여부는 유지)
  * @param {{ weekStart: string, actionText: string, goalText?: string }} focus

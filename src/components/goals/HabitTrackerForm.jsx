@@ -20,17 +20,14 @@ const COLOR_PALETTE = [
 ]
 
 /**
- * @param {string} monthlyGoalId - 월별 목표 ID (기본값)
  * @param {number} year - 연도
  * @param {number} month - 월
- * @param {Array} monthlyGoals - 월별 목표 목록 (선택용)
  * @param {Function} onSave - 저장 완료 핸들러
  * @param {Function} onCancel - 취소 핸들러
  */
-export default function HabitTrackerForm({ monthlyGoalId, year, month, monthlyGoals = [], onSave, onCancel }) {
+export default function HabitTrackerForm({ year, month, onSave, onCancel }) {
   const [title, setTitle] = useState('')
   const [selectedColor, setSelectedColor] = useState(COLOR_PALETTE[0])
-  const [selectedMonthlyGoalId, setSelectedMonthlyGoalId] = useState(monthlyGoalId || '')
   const [loading, setLoading] = useState(false)
 
   const handleSubmit = async (e) => {
@@ -44,7 +41,6 @@ export default function HabitTrackerForm({ monthlyGoalId, year, month, monthlyGo
     try {
       setLoading(true)
       await createHabitTracker({
-        monthlyGoalId: selectedMonthlyGoalId || monthlyGoalId || null,
         year,
         month,
         title: title.trim(),
@@ -67,27 +63,6 @@ export default function HabitTrackerForm({ monthlyGoalId, year, month, monthlyGo
         </h2>
         
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* 월별 목표 선택 (있는 경우) */}
-          {monthlyGoals.length > 0 && (
-            <div>
-              <label className="block text-base font-medium text-gray-700 mb-2 font-sans">
-                월별 목표 선택 (선택 사항)
-              </label>
-              <select
-                value={selectedMonthlyGoalId}
-                onChange={(e) => setSelectedMonthlyGoalId(e.target.value)}
-                className="w-full px-4 py-2 border-2 border-green-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400 text-base bg-white font-sans"
-              >
-                <option value="">월별 목표를 선택하지 않음</option>
-                {monthlyGoals.map((goal) => (
-                  <option key={goal.id} value={goal.id}>
-                    {goal.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
           {/* 제목 입력 */}
           <div>
             <label className="block text-base font-medium text-gray-700 mb-2 font-sans">

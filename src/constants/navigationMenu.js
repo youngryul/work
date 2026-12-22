@@ -47,7 +47,7 @@ const LIFE_MENU_ITEMS = [
   { id: 'work-log', label: '업무일지', icon: '🗂️' },
   { id: 'records', label: '프로젝트 기록', icon: '📁' },
   { id: 'notebooks', label: '필기 노트', icon: '✍️' },
-  { id: 'habit-tracker', label: '월별 목표·습관', icon: '📌' },
+  { id: 'habit-tracker', label: '목표', icon: '🎯' },
   { id: 'bucketlist', label: '버킷리스트', icon: '🪣' },
   { id: 'reading', label: '독서', icon: '📚' },
   { id: 'five-year-questions', label: '5년 질문', icon: '📖' },

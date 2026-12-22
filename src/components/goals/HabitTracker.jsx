@@ -18,7 +18,7 @@ import {
   isSundayColumn,
   isSaturdayColumn,
 } from '../../constants/habitTracker.js'
-import { getHabitProgress, getHabitStreak, getPaceStatus } from '../../utils/monthlyGoalProgress.js'
+import { getHabitProgress, getHabitStreak, getPaceStatus } from '../../utils/habitProgress.js'
 
 /** 페이스 상태별 색상 */
 const PACE_TONE_CLASS = {

@@ -62,26 +62,7 @@ export const GOAL_STATUS_LABEL = {
 }
 
 /**
- * 월별 목표 상태 상수
- */
-export const MONTHLY_GOAL_STATUS = {
-  IN_PROGRESS: 'IN_PROGRESS',
-  COMPLETED: 'COMPLETED',
-  PAUSED: 'PAUSED',
-}
-
-/**
- * 월별 목표 상태 라벨
- */
-export const MONTHLY_GOAL_STATUS_LABEL = {
-  [MONTHLY_GOAL_STATUS.IN_PROGRESS]: '진행 중',
-  [MONTHLY_GOAL_STATUS.COMPLETED]: '완료',
-  [MONTHLY_GOAL_STATUS.PAUSED]: '보류',
-}
-
-/**
  * 최대 목표 개수 제한
  */
 export const MAX_YEARLY_GOALS = 5 // 연간 목표 최대 5개
-export const MAX_MONTHLY_GOALS = 5 // 월별 목표 최대 5개
 

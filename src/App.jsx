@@ -17,12 +17,7 @@ import AnnualReviewView from './components/AnnualReviewView.jsx'
 import RecordMainView from './components/RecordMainView.jsx'
 import WorkLogView from './components/worklog/WorkLogView.jsx'
 import RecordForm from './components/RecordForm.jsx'
-import MonthlyGoalHabitView, {
-  OPEN_MONTHLY_REFLECTION_KEY,
-  OPEN_MONTHLY_REFLECTION_EVENT,
-} from './components/goals/MonthlyGoalHabitView.jsx'
-import MonthlyGoalReminderModal from './components/goals/MonthlyGoalReminderModal.jsx'
-import { markMonthlyGoalReminderShown } from './services/monthlyGoalReminderService.js'
+import GoalView from './components/goals/GoalView.jsx'
 import BucketlistView from './components/bucketlist/BucketlistView.jsx'
 import ReadingView from './components/reading/ReadingView.jsx'
 import TravelView from './components/travel/TravelView.jsx'
@@ -102,7 +97,7 @@ import { showToast, TOAST_TYPES } from './components/Toast.jsx'
 
 /** 없어진 화면 id → 대신 열 화면 (localStorage에 예전 화면이 저장돼 있을 때) */
 const REMOVED_VIEW_REDIRECTS = {
-  goals: 'habit-tracker', // 2026 목표 → 월별 목표·습관
+  goals: 'habit-tracker', // 2026 목표 → 목표
   'review-2026': 'review', // 주간·월간 정리(구 2026 회고) → 연간 회고
 }
 
@@ -318,25 +313,10 @@ function AppContent() {
   const {
     purchaseRequestReminder,
     backlogStaleReminder,
-    monthlyGoalReminder,
     setPurchaseRequestReminder,
     setBacklogStaleReminder,
-    setMonthlyGoalReminder,
     refreshNotifications,
   } = useNotifications()
-  // 월별 목표 점검 모달 (알림 센터에서 "진행 상황 보기"로 열림)
-  const [monthlyGoalReminderModal, setMonthlyGoalReminderModal] = useState({ isOpen: false, payload: null })
-
-  /** 월별 목표 점검 알림 확인 처리 후 알림 목록에서 내림 */
-  const dismissMonthlyGoalReminder = async () => {
-    try {
-      await markMonthlyGoalReminderShown(user?.id)
-    } catch (error) {
-      console.error('리마인더 기록 실패:', error)
-    }
-    setMonthlyGoalReminder({ isOpen: false, payload: null })
-  }
-
   // 새 기록 작성
   const handleNewRecord = () => {
     setEditingRecord(null)
@@ -707,7 +687,7 @@ function AppContent() {
             )}
           </>
         )}
-        {currentView === 'habit-tracker' && <MonthlyGoalHabitView />}
+        {currentView === 'habit-tracker' && <GoalView />}
         {currentView === 'bucketlist' && <BucketlistView />}
         {currentView === 'reading' && <ReadingView />}
         {currentView === 'travel' && <TravelView />}
@@ -820,12 +800,6 @@ function AppContent() {
       <NotificationCenter
         purchaseRequestReminder={purchaseRequestReminder}
         backlogStaleReminder={backlogStaleReminder}
-        monthlyGoalReminder={monthlyGoalReminder}
-        onMonthlyGoalOpen={async () => {
-          setMonthlyGoalReminderModal({ isOpen: true, payload: monthlyGoalReminder.payload })
-          await dismissMonthlyGoalReminder()
-        }}
-        onMonthlyGoalClose={dismissMonthlyGoalReminder}
         onPurchaseRequestOpen={() => {
           setCurrentView('admin')
           setPurchaseRequestReminder({ isOpen: false, count: 0 })
@@ -861,29 +835,6 @@ function AppContent() {
         }}
       />
       )}
-
-      {/* 월별 목표 10일 점검 모달 */}
-      <MonthlyGoalReminderModal
-        isOpen={monthlyGoalReminderModal.isOpen}
-        reminder={monthlyGoalReminderModal.payload}
-        onClose={() => setMonthlyGoalReminderModal({ isOpen: false, payload: null })}
-        onGoToGoals={() => {
-          setMonthlyGoalReminderModal({ isOpen: false, payload: null })
-          setCurrentView('habit-tracker')
-        }}
-        onWriteReflection={() => {
-          const { year, month } = monthlyGoalReminderModal.payload
-          // 화면이 새로 열리면 sessionStorage로, 이미 열려 있으면 이벤트로 회고를 펼친다
-          try {
-            sessionStorage.setItem(OPEN_MONTHLY_REFLECTION_KEY, JSON.stringify({ year, month }))
-          } catch {
-            // ignore
-          }
-          window.dispatchEvent(new CustomEvent(OPEN_MONTHLY_REFLECTION_EVENT, { detail: { year, month } }))
-          setMonthlyGoalReminderModal({ isOpen: false, payload: null })
-          setCurrentView('habit-tracker')
-        }}
-      />
 
       {/* 카테고리 설정 모달 */}
       <CategorySettingsModal
