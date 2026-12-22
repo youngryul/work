@@ -8,6 +8,7 @@
 | 서버 | `supabase/functions/pet-api/index.ts` |
 | 키 검증·사용 한도 공용 모듈 | `supabase/functions/_shared/posiliKey.ts` (backlog-mcp 와 같이 씀) |
 | DB 함수 | `supabase-pet-api.sql` (`award_jelly_for_user`) |
+| 메모 테이블 | `supabase-memos.sql` (`memos`), 웹 화면은 `src/components/memo/MemoView.jsx` |
 | 웹 안내 | 설정 › Claude 연결의 포실이펫 카드 (`ClaudeConnectionSettings.jsx`) |
 | 상수 | `src/constants/posilyPet.js` (다운로드 링크) |
 
@@ -16,6 +17,7 @@
 1. Supabase SQL Editor에서 `supabase-pet-api.sql` 실행
    - `award_jelly_for_user(p_user_id, ...)` 를 만들고, 기존 `award_jelly` 는 `auth.uid()` 를 넘겨 이 함수를 부르게 바꾼다.
    - 지급 규칙은 그대로라 웹·앱 동작은 바뀌지 않는다.
+   - 메모 기능을 쓰려면 `supabase-memos.sql` 도 실행 (Edge Function 배포보다 먼저)
 2. Edge Function 배포 (공용 모듈을 쓰게 바뀐 backlog-mcp 도 같이 다시 배포)
    ```bash
    supabase functions deploy pet-api --no-verify-jwt
@@ -39,13 +41,15 @@ curl -H "Authorization: Bearer psl_..." https://<project>.supabase.co/functions/
 |---|---|---|
 | 401 | `invalid_key` | 키가 없거나 틀렸거나 폐기됨 → 펫은 "다시 연결" 화면으로 |
 | 429 | `rate_limited` | 분당 한도 초과 |
-| 400 | `bad_json`, `bad_duration`, `bad_task_id`, `bad_client_id` | 요청 값 오류 |
+| 400 | `bad_json`, `bad_duration`, `bad_task_id`, `bad_client_id`, `bad_memo_id`, `bad_content` | 요청 값 오류 |
 | 404 | `task_not_found`, `not_found` | 할 일 없음 / 없는 경로 |
 | 409 | `duplicate_session` | 같은 `clientId` 기록을 이미 저장함 → 펫은 성공으로 보고 대기열에서 지운다 |
 | 500 | `server_error` | 서버 오류 → 잠시 후 재시도 |
 
 ### `GET /me`
-연결 확인용. `{ "ok": true, "apiVersion": 1, "date": "2026-12-14" }`
+연결 확인용. `{ "ok": true, "apiVersion": 1, "date": "2026-12-14", "accountId": "해시 32자" }`
+
+- `accountId`: 계정 구분값 (사용자 id 의 해시). 펫이 다른 계정의 키로 바뀌었는지 알아내, 이전 계정에서 쓴 메모를 새 계정에 올리지 않는다.
 
 ### `GET /today`
 오늘 할 일 (웹과 같은 순서: priority → 생성 순).
@@ -95,6 +99,21 @@ curl -H "Authorization: Bearer psl_..." https://<project>.supabase.co/functions/
   "jellyAwarded": 2
 }
 ```
+
+### `PUT /memos/:id`
+메모 저장. `:id` 는 펫이 만든 uuid 이고, 같은 id 로 다시 보내면 최신 내용으로 덮어쓴다.
+
+```json
+{ "content": "우유 사기", "color": "yellow", "createdAt": 1765700000000, "updatedAt": 1765700300000 }
+```
+
+- `color`: `yellow | green | pink | purple | blue | gray` (그 밖의 값은 `yellow`). 내용은 20,000자까지.
+- 휴지통에 있는 메모는 저장 요청이 와도 되살아나지 않는다.
+
+### `DELETE /memos/:id`
+메모를 휴지통으로 옮긴다. 30일이 지난 휴지통 메모는 다음 삭제 요청 때 완전히 지운다. 서버에 없는 메모도 성공으로 답한다.
+
+메모를 **읽는 API 는 없다.** 같은 키를 Claude 연결에도 쓰기 때문에, 읽기를 추가하려면 일기처럼 키마다 허용 스위치를 먼저 둔다.
 
 ## 다음 단계
 

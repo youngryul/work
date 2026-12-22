@@ -7,11 +7,14 @@
 //   · GET  /today                 오늘 할 일 목록
 //   · POST /tasks/:id/complete    완료/완료 취소 { completed?: boolean } (기본 true)
 //   · POST /study-sessions        타이머 기록 { durationSeconds, taskId?, category?, source?, clientId? }
+//   · PUT  /memos/:id             메모 저장 { content, color?, createdAt?, updatedAt? } (같은 id 는 덮어씀)
+//   · DELETE /memos/:id           메모를 휴지통으로 (30일 뒤 완전 삭제)
+//     메모 '읽기'는 일부러 두지 않는다: 같은 키를 Claude 연결에도 쓰므로 키만으로 메모를 읽을 수 없게 한다
 // - SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 는 Edge Function 에 기본 제공됨
-// - DB 준비: supabase-pet-api.sql (award_jelly_for_user)
+// - DB 준비: supabase-pet-api.sql (award_jelly_for_user), supabase-memos.sql (memos)
 // - 배포: supabase functions deploy pet-api --no-verify-jwt
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.0'
-import { type Caller, consume, minuteBucket, readKey, resolveCaller, todayKst } from '../_shared/posiliKey.ts'
+import { type Caller, consume, minuteBucket, readKey, resolveCaller, sha256Hex, todayKst } from '../_shared/posiliKey.ts'
 
 const API_VERSION = 1
 const SYSTEM_CATEGORY_DAILY = '일상'
@@ -34,10 +37,18 @@ const DEFAULT_STUDY_CATEGORY = 'study'
 const JELLY_TASK_COMPLETE = 1
 const JELLY_STUDY_INTERVAL_SECONDS = 600
 
+/** 메모 색 (supabase-memos.sql 의 CHECK, 펫 src/memo/types.ts 와 맞춘다) */
+const MEMO_COLORS = ['yellow', 'green', 'pink', 'purple', 'blue', 'gray']
+const DEFAULT_MEMO_COLOR = 'yellow'
+/** 메모 한 장의 최대 글자 수 */
+const MAX_MEMO_LENGTH = 20000
+/** 휴지통 메모를 완전히 지우기까지의 기간 */
+const MEMO_TRASH_DAYS = 30
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, content-type',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
 }
 
 const supabase = createClient(
@@ -241,11 +252,76 @@ async function addStudySession(caller: Caller, body: Record<string, unknown>) {
   }
 }
 
+/**
+ * 계정 구분값. 펫이 키를 다른 계정 것으로 바꿨을 때 이전 메모를 새 계정에 올리지 않게 한다.
+ * 사용자 id 를 그대로 내보내지 않고 해시로 준다 (같은 계정이면 키를 새로 발급해도 같다).
+ */
+async function accountIdOf(caller: Caller): Promise<string> {
+  return (await sha256Hex(`pet-account:${caller.userId}`)).slice(0, 32)
+}
+
+/** 펫이 보낸 시각(ms) → ISO. 없거나 이상하거나 미래면 지금 */
+function clientTime(value: unknown): string {
+  const now = Date.now()
+  const ms = Number(value)
+  return new Date(Number.isFinite(ms) && ms > 0 ? Math.min(ms, now) : now).toISOString()
+}
+
+async function saveMemo(caller: Caller, memoId: string, body: Record<string, unknown>) {
+  if (!UUID_RE.test(memoId)) throw new ApiError(400, 'bad_memo_id', '메모 id 형식이 잘못되었습니다.')
+  if (typeof body.content !== 'string') throw new ApiError(400, 'bad_content', '메모 내용이 없습니다.')
+  // Postgres text 에는 NUL 문자를 넣을 수 없다
+  const content = body.content.replaceAll('\u0000', '')
+  if (content.length > MAX_MEMO_LENGTH) {
+    throw new ApiError(400, 'bad_content', `메모는 ${MAX_MEMO_LENGTH}자까지 저장할 수 있습니다.`)
+  }
+  const color = MEMO_COLORS.includes(String(body.color)) ? String(body.color) : DEFAULT_MEMO_COLOR
+
+  // deleted_at 은 건드리지 않는다: 늦게 도착한 저장 요청이 지운 메모를 되살리지 않게
+  const { error } = await supabase.from('memos').upsert(
+    {
+      id: memoId,
+      user_id: caller.userId,
+      content,
+      color,
+      created_at: clientTime(body.createdAt),
+      updated_at: clientTime(body.updatedAt),
+    },
+    { onConflict: 'user_id,id' },
+  )
+  if (error) throw new Error(`메모 저장 실패: ${error.message}`)
+  return { ok: true }
+}
+
+async function deleteMemo(caller: Caller, memoId: string) {
+  if (!UUID_RE.test(memoId)) throw new ApiError(400, 'bad_memo_id', '메모 id 형식이 잘못되었습니다.')
+
+  // 이미 휴지통에 있거나 서버에 없는 메모도 성공으로 본다 (펫이 다시 보내도 안전)
+  const { error } = await supabase
+    .from('memos')
+    .update({ deleted_at: new Date().toISOString() })
+    .eq('user_id', caller.userId)
+    .eq('id', memoId)
+    .is('deleted_at', null)
+  if (error) throw new Error(`메모 삭제 실패: ${error.message}`)
+
+  // 오래된 휴지통 비우기. 실패해도 다음 삭제 때 다시 지우면 된다
+  const cutoff = new Date(Date.now() - MEMO_TRASH_DAYS * 24 * 60 * 60 * 1000).toISOString()
+  const { error: purgeError } = await supabase
+    .from('memos')
+    .delete()
+    .eq('user_id', caller.userId)
+    .lt('deleted_at', cutoff)
+  if (purgeError) console.error('휴지통 비우기 실패:', purgeError.message)
+
+  return { ok: true }
+}
+
 async function route(req: Request, caller: Caller): Promise<unknown> {
   const [first, second, third] = routeSegments(req)
 
   if (req.method === 'GET' && first === 'me' && !second) {
-    return { ok: true, apiVersion: API_VERSION, date: todayKst() }
+    return { ok: true, apiVersion: API_VERSION, date: todayKst(), accountId: await accountIdOf(caller) }
   }
   if (req.method === 'GET' && first === 'today' && !second) {
     return await getToday(caller)
@@ -255,6 +331,12 @@ async function route(req: Request, caller: Caller): Promise<unknown> {
   }
   if (req.method === 'POST' && first === 'study-sessions' && !second) {
     return await addStudySession(caller, await readJson(req))
+  }
+  if (req.method === 'PUT' && first === 'memos' && second && !third) {
+    return await saveMemo(caller, second, await readJson(req))
+  }
+  if (req.method === 'DELETE' && first === 'memos' && second && !third) {
+    return await deleteMemo(caller, second)
   }
   throw new ApiError(404, 'not_found', `지원하지 않는 요청입니다: ${req.method} /${[first, second, third].filter(Boolean).join('/')}`)
 }

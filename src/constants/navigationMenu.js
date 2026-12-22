@@ -44,6 +44,7 @@ const DAILY_MENU_ITEMS = [
 
 /** 기록·라이프 */
 const LIFE_MENU_ITEMS = [
+  { id: 'memos', label: '메모', icon: '🗒️' },
   { id: 'work-log', label: '업무일지', icon: '🗂️' },
   { id: 'records', label: '프로젝트 기록', icon: '📁' },
   { id: 'notebooks', label: '필기 노트', icon: '✍️' },

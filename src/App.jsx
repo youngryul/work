@@ -11,6 +11,7 @@ import ScheduleCalendarView from './components/ScheduleCalendarView.jsx'
 import GraduateTimetableView from './components/GraduateTimetableView.jsx'
 import GraduateNotesView from './components/Graduate/GraduateNotesView.jsx'
 import NotebookView from './components/notebook/NotebookView.jsx'
+import MemoView from './components/memo/MemoView.jsx'
 import PaperNotesView from './components/paper/PaperNotesView.jsx'
 import CalendarView from './components/CalendarView.jsx'
 import AnnualReviewView from './components/AnnualReviewView.jsx'
@@ -655,6 +656,7 @@ function AppContent() {
         {currentView === 'graduate-notes' && <GraduateNotesView />}
         {currentView === 'paper-notes' && <PaperNotesView />}
         {currentView === 'notebooks' && <NotebookView />}
+        {currentView === 'memos' && <MemoView />}
         {currentView === 'diary-calendar' && (
           <CalendarView
             calendarKey={diaryCalendarKey}

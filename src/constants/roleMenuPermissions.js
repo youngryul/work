@@ -72,6 +72,7 @@ export const DEFAULT_ROLE_MENU_PERMISSIONS = {
       'routines',
       'todo-calendar',
       'diary-calendar',
+      'memos',
       'gacha',
       'farm',
       'farm-field',
@@ -121,6 +122,7 @@ export const ROLE_MENU_CONFIG_GROUPS = [
   {
     title: '기록',
     menuIds: [
+      'memos',
       'work-log',
       'records',
       'notebooks',

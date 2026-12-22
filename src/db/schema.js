@@ -976,6 +976,26 @@ export const goalPlans = pgTable('goal_plans', {
 })
 
 /**
+ * memos — 포실이펫 메모 (웹은 보기 전용, 쓰기는 pet-api)
+ * PRIMARY KEY (user_id, id), RLS·CHECK 는 supabase-memos.sql 참고
+ */
+export const memos = pgTable(
+  'memos',
+  {
+    id: uuid('id').notNull(), // 펫이 만든 uuid
+    userId: uuid('user_id').notNull(),
+    content: text('content').notNull().default(''),
+    color: text('color').notNull().default('yellow'), // yellow | green | pink | purple | blue | gray
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }), // 휴지통에 넣은 시각
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.userId, table.id] }),
+  })
+)
+
+/**
  * work_logs — 업무일지 원본 기록 (업무 + 개인 공부, 하루 여러 건)
  * RLS·인덱스는 supabase-work-logs.sql 참고
  */
