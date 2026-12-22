@@ -771,6 +771,7 @@ export const mcpConnections = pgTable('mcp_connections', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
   revokedAt: timestamp('revoked_at', { withTimezone: true }), // null 이면 사용 중
+  allowDiary: boolean('allow_diary').default(false).notNull(), // 일기 읽기 허용 (supabase-mcp-diary-access.sql)
 })
 
 /**

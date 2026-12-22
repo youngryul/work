@@ -4,6 +4,7 @@ import {
   fetchMcpConnections,
   issueMcpKey,
   revokeMcpKey,
+  setMcpDiaryAccess,
   buildConnectorUrl,
   buildClaudeCodeCommand,
 } from '../services/mcpConnectionService.js'
@@ -84,6 +85,7 @@ export default function ClaudeConnectionSettings() {
   // 방금 발급한 키 (화면을 벗어나면 다시 볼 수 없음)
   const [issuedKey, setIssuedKey] = useState(null)
   const [revokingId, setRevokingId] = useState(null)
+  const [diaryUpdatingId, setDiaryUpdatingId] = useState(null)
   const [showRevoked, setShowRevoked] = useState(false)
   // 연결 가이드 모달에서 처음 보여줄 탭 (null 이면 닫힘)
   const [guideTab, setGuideTab] = useState(null)
@@ -140,6 +142,25 @@ export default function ClaudeConnectionSettings() {
       showToast(error.message, TOAST_TYPES.ERROR)
     } finally {
       setRevokingId(null)
+    }
+  }
+
+  const handleDiaryAccess = async (connection, allow) => {
+    if (allow) {
+      const confirmed = window.confirm(
+        `'${connection.label}' 키로 일기를 읽게 할까요?\n이 키로 연결한 Claude가 내 일기 전체를 읽을 수 있고, 읽은 내용은 대화에 담겨 Anthropic으로 전달돼요. 언제든 다시 끌 수 있어요.`,
+      )
+      if (!confirmed) return
+    }
+    setDiaryUpdatingId(connection.id)
+    try {
+      await setMcpDiaryAccess(connection.id, allow)
+      showToast(allow ? '일기 읽기를 켰어요.' : '일기 읽기를 껐어요.', TOAST_TYPES.SUCCESS)
+      await loadConnections()
+    } catch (error) {
+      showToast(error.message, TOAST_TYPES.ERROR)
+    } finally {
+      setDiaryUpdatingId(null)
     }
   }
 
@@ -313,6 +334,16 @@ export default function ClaudeConnectionSettings() {
                     ? `마지막 사용 ${formatDateTime(connection.last_used_at)}`
                     : '아직 사용하지 않았어요'}
                 </p>
+                <label className="inline-flex items-center gap-2 mt-1 text-xs text-gray-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={connection.allow_diary === true}
+                    onChange={(e) => handleDiaryAccess(connection, e.target.checked)}
+                    disabled={diaryUpdatingId === connection.id}
+                    className="w-4 h-4"
+                  />
+                  📔 일기 읽기 허용
+                </label>
               </div>
               <button
                 type="button"

@@ -17,12 +17,12 @@ export const MCP_SERVER_NAME = 'posili-backlog'
 
 /**
  * 내 연결 키 목록 (최근 발급 순, 폐기한 키 포함)
- * @returns {Promise<Array<{ id: string, label: string, key_prefix: string, created_at: string, last_used_at: string|null, revoked_at: string|null }>>}
+ * @returns {Promise<Array<{ id: string, label: string, key_prefix: string, created_at: string, last_used_at: string|null, revoked_at: string|null, allow_diary: boolean }>>}
  */
 export async function fetchMcpConnections() {
   const { data, error } = await supabase
     .from('mcp_connections')
-    .select('id, label, key_prefix, created_at, last_used_at, revoked_at')
+    .select('id, label, key_prefix, created_at, last_used_at, revoked_at, allow_diary')
     .order('created_at', { ascending: false })
 
   if (error) {
@@ -60,6 +60,20 @@ export async function revokeMcpKey(id) {
 
   if (error) {
     console.error('Claude 연결 키 폐기 오류:', error)
+    throw new Error(error.message)
+  }
+}
+
+/**
+ * 이 키로 연결한 Claude 가 일기를 읽을 수 있는지 켜고 끄기
+ * @param {string} id
+ * @param {boolean} allow
+ */
+export async function setMcpDiaryAccess(id, allow) {
+  const { error } = await supabase.rpc('set_mcp_diary_access', { p_id: id, p_allow: allow })
+
+  if (error) {
+    console.error('Claude 연결 일기 권한 변경 오류:', error)
     throw new Error(error.message)
   }
 }

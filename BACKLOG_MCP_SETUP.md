@@ -17,6 +17,8 @@ Claude(claude.ai, Claude Code)와 대화하다가 "이거 포실이 백로그에
 | `list_today_tasks` | 오늘 할 일 조회 (메모 수정할 id 찾기용) |
 | `update_task_memo` | 할 일 메모 덧붙이기·바꾸기 |
 | `list_categories` | 카테고리 목록 조회 |
+| `list_diaries` | 기간별 일기 조회 (읽기 전용, '일기 읽기 허용'을 켠 키만) |
+| `search_diaries` | 일기 키워드 검색 (읽기 전용, '일기 읽기 허용'을 켠 키만) |
 
 ## 사용자 연결 방법
 
@@ -28,7 +30,7 @@ Claude(claude.ai, Claude Code)와 대화하다가 "이거 포실이 백로그에
 
 ## 서버 배포 (관리자)
 
-1. SQL Editor에서 `supabase-mcp-connections.sql` 실행
+1. SQL Editor에서 `supabase-mcp-connections.sql`, `supabase-mcp-diary-access.sql` 순서로 실행
 2. 함수 배포 (CLI를 설치하지 않았으면 `npx supabase` 사용)
 
 ```bash
@@ -55,7 +57,8 @@ npx supabase secrets unset MCP_ACCESS_KEY MCP_USER_ID --project-ref dxerloskhvgm
 ## 보안 메모
 
 - 연결 키는 비밀번호 역할을 합니다. DB에는 SHA-256 해시만 저장되고 원문은 발급 화면에서 한 번만 보입니다.
-- 서버는 service role 키로 동작하지만 키 주인(`user_id`)의 `tasks`·`categories`·`user_preferences`만 읽고 씁니다.
+- 서버는 service role 키로 동작하지만 키 주인(`user_id`)의 `tasks`·`categories`·`user_preferences`·`work_logs`만 읽고 쓰고, `graduate_notes`는 읽기만 합니다.
+  `diaries`는 `mcp_connections.allow_diary`가 켜진 키만 읽을 수 있습니다 (기본 꺼짐, 기존 단일 키는 불가).
   (사용자 토큰과 RLS로 바꾸는 것은 OAuth B안에서 진행)
 - 키 하나당 도구 호출 분당 30회, 할 일 추가 하루 300개(한국 시간 기준) 한도가 있습니다.
 - 키가 노출되면 설정 › Claude 연결에서 폐기하고 새로 발급하세요.
