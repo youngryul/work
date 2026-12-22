@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import PosiliAvatar from './PosiliAvatar.jsx'
+import WeeklyFocusCard from '../today/WeeklyFocusCard.jsx'
 import { usePosiliLoadout } from '../../hooks/usePosiliLoadout.js'
 import { useAiTokenInfo } from '../../hooks/useAiTokenInfo.js'
 import {
@@ -242,6 +243,9 @@ export default function PosiliMateModal({ report, isOpen, onClose, onNavigate })
               <ReviewSection title="이건 좀 아쉬워" emoji="🧐" items={review.improvements} tone="nag" startIndex={3} />
               <ReviewSection title="이번 주엔 이렇게 해보자" emoji="🗓️" items={review.suggestions} tone="info" startIndex={6} />
               {review.closing && <p className="text-center text-sm text-gray-600 font-sans">{review.closing}</p>}
+
+              {/* 리뷰를 보고 바로 이번 주 행동 하나 고르기 */}
+              <WeeklyFocusCard />
 
               {/* AI 코칭: 자동으로 토큰을 쓰지 않도록 버튼을 눌렀을 때만 */}
               {!aiComment && (

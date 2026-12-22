@@ -944,6 +944,21 @@ export const posiliMateReports = pgTable('posili_mate_reports', {
 })
 
 /**
+ * weekly_focus — 이번 주 한 가지 (한 주에 한 줄, week_start = 그 주 월요일)
+ * UNIQUE (user_id, week_start), RLS 정책은 supabase-weekly-focus.sql 참고
+ */
+export const weeklyFocus = pgTable('weekly_focus', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull(),
+  weekStart: date('week_start').notNull(),
+  actionText: text('action_text').notNull(),
+  goalText: text('goal_text'), // 이 행동이 향하는 목표 (선택)
+  isCompleted: boolean('is_completed').notNull().default(false),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+})
+
+/**
  * work_logs — 업무일지 원본 기록 (업무 + 개인 공부, 하루 여러 건)
  * RLS·인덱스는 supabase-work-logs.sql 참고
  */
