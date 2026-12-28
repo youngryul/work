@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
-import { isNativeApp } from '../utils/platform.js'
+import { fetchWithNativeRefresh } from '../services/iosNativeService.js'
+import { isIosApp, isNativeApp } from '../utils/platform.js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -27,5 +28,7 @@ export const supabase = createClient(supabaseUrl || '', supabaseAnonKey || '', {
     storage: typeof window !== 'undefined' ? window.localStorage : undefined,
     storageKey: 'sb-auth-token',
   },
+  // iOS 앱은 워치·위젯과 세션을 함께 쓰므로 토큰 갱신을 네이티브 한 곳에서만 한다
+  global: isIosApp() ? { fetch: fetchWithNativeRefresh } : {},
 })
 

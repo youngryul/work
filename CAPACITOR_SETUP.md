@@ -5,7 +5,7 @@
 | 대상 | 방식 | 상태 |
 |---|---|---|
 | 안드로이드 | `android/` (Capacitor) | 프로젝트 생성, 실기기 확인 전 |
-| iOS | 기존 `potato-buddy/` Swift 앱 | 전환 전 (아래 순서대로) |
+| iOS | `ios/` (Capacitor + 기존 Swift 코드) | 코드 작성, Mac 빌드 전 |
 | iOS 위젯·워치·필기 | Swift 유지 | 유지 |
 
 기존 Kotlin 앱(`potato-buddy/PotatoBuddyAndroid`)은 아래 확인 목록을 통과할 때까지 지우지 않는다.
@@ -42,23 +42,50 @@ DB를 바꿀 때는 이전 버전 앱도 동작하게 한다.
 - [ ] 뒤로 가기: 메뉴 닫기 → 오늘 화면 → 앱 내리기
 - [ ] 상태바·노치·키보드가 화면을 가리지 않는지
 
-## iOS 전환 순서 (Mac, Xcode 27 이상, iOS 16 이상)
+## iOS (Mac, Xcode 27 이상, iOS 17 이상)
 
-번들 ID `com.youngryul.potatobuddy.ios`를 유지해야 기존 앱의 업데이트로 올라간다.
+### 실행
 
-1. **껍데기 만들기**: `@capacitor/ios` 설치 후 `npx cap add ios`. 번들 ID를 위 값으로 바꾸고, `CFBundleURLSchemes`에 `com.youngryul.potatobuddy`를 추가한다. 기존 `potatobuddy`는 위젯이 쓰는지 확인하고 유지한다.
-2. **타깃 옮기기**: `ScheduleWidget`, `PotatoBuddyWatch`, `PotatoBuddyWatchWidget`, `Shared`를 새 프로젝트에 연결한다. App Group `group.com.youngryul.potatobuddy.ios`는 그대로 쓴다.
-3. **로그인 세션 플러그인 (가장 먼저 검증)**
-   - 토큰 갱신은 웹(supabase-js)만 한다. Swift `AuthService.refreshSession()`은 새 앱에서 호출하지 않는다. 양쪽이 갱신하면 먼저 쓴 refresh token이 무효가 되어 로그아웃될 수 있다.
-   - 웹의 `onAuthStateChange`에서 access token만 네이티브로 넘기고, 네이티브가 `PhoneWatchConnector`로 워치에 전달한다.
-   - 워치는 앱이 꺼진 상태에서도 새 토큰을 요청한다. WebView가 없을 때 누가 갱신할지 이 단계에서 정한다.
-   - 기존 앱 사용자의 세션(`pb_refreshToken`)은 첫 실행 때 한 번 웹으로 넘기고 지운다.
-4. **기기 기능 플러그인**: 위젯 갱신, 걸음 수, 타이머 실시간 현황
-5. **iPad 필기**: 필기 노트 메뉴에서 기존 PencilKit 화면(`NotebookListView`)을 전체 화면으로 연다.
-6. **iPad 화면**: 지금처럼 iPhone·iPad 공용 앱(`TARGETED_DEVICE_FAMILY = "1,2"`)으로 유지한다. 768px 이상에서는 웹의 사이드바 화면이 나온다. 가로·세로 회전, 화면 분할, Pencil 필기 저장을 확인한다.
-7. **비교 확인**: 새 앱에서 위 기능이 모두 되면 옮긴 SwiftUI 화면을 지운다. 그 전에는 기존 앱을 계속 배포한다.
+```bash
+brew install xcodegen   # 처음 한 번
+npm install
+npm run app:ios         # 빌드 → 복사 → Xcode 프로젝트 생성 → Xcode 열기
+```
+
+- Xcode 프로젝트는 `ios/App/project.yml`로 만든다. Xcode에서 바꾼 설정은 다음 실행 때 사라지므로 이 파일을 고친다.
+- 위젯·워치·필기 코드는 `potato-buddy/`의 파일을 그대로 참조한다. 한 곳을 고치면 기존 앱과 새 앱에 모두 적용된다.
+- 번들 ID `com.youngryul.potatobuddy.ios`는 기존 앱과 같다. 기존 앱의 업데이트로 설치된다.
+- 버전을 올릴 때는 `ios/App/project.yml`과 위젯·워치의 Info.plist(`potato-buddy/project.yml`)를 같은 값으로 바꾼다.
+- `cap update ios`는 Windows에서 링크 권한 때문에 실패한다. Mac에서 실행한다.
+
+### 로그인 세션
+
+토큰 갱신은 Swift `AuthService` 한 곳에서만 한다. refresh token은 한 번 쓰면 바뀌고, 워치는 웹 화면이 없는 백그라운드에서도 새 토큰을 요청하기 때문이다.
+
+- 웹의 갱신 요청은 `fetchWithNativeRefresh`가 가로채 Swift로 보낸다.
+- 웹에서 로그인·로그아웃하면 `syncSessionToNative`가 Swift에 알리고, 워치에도 전달된다.
+- 기존 앱의 로그인은 첫 실행 때 웹이 이어받는다.
+
+### 실기기 확인 목록 (위에서부터)
+
+- [ ] 빌드 성공
+- [ ] 기존 앱이 로그인된 상태에서 업데이트 → 로그인 유지
+- [ ] 앱을 완전히 끄고 1시간 넘게 지난 뒤 워치에서 할 일 열기 → 이어서 아이폰 앱을 열어도 로그인 유지
+- [ ] 로그아웃하면 워치와 위젯도 비워지는지
+- [ ] 이메일·Google 로그인, 비밀번호 재설정 링크
+- [ ] 웹 화면에서 일정을 바꾸고 앱을 나가면 위젯에 반영
+- [ ] 위젯을 누르면 일정, 잠금화면·제어 센터 버튼을 누르면 백로그 입력칸
+- [ ] 걸음(젤리 받기), 디데이, 필기 노트 열고 닫기
+- [ ] 타이머 시작·일시정지·초기화가 잠금화면에 보이는지
+- [ ] iPad: 가로·세로 회전, 화면 분할, Pencil 필기 저장
+- [ ] 국내 여행 지도: 카카오에 `capacitor://localhost`를 등록할 수 있는지 확인
+- [ ] 설정 → 휴대폰 알림을 다시 켜기 (기존 앱에서 예약한 알림은 첫 실행 때 지워진다)
+
+모두 통과하면 `project.yml`에서 안 쓰는 SwiftUI 화면을 뺀다. 그 전에는 기존 앱을 계속 배포한다.
 
 ## 스토어 주의점
 
 - 젤리·AI 토큰 무통장 충전과 애드센스는 앱에서 숨긴다 (`isNativeApp()`).
 - iOS는 웹을 감싸기만 한 앱으로 보이면 거절될 수 있어 위젯·워치·필기를 함께 제출한다.
+- 회원 탈퇴는 설정 → 계정에 있다 (App Store 5.1.1). `supabase-delete-account.sql`이 적용돼 있어야 한다.
+- iOS에서 Google 로그인을 제공하면 App Store 4.8에 따라 Apple 로그인 같은 대안이 필요할 수 있다. 제출 전에 정한다.

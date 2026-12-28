@@ -8,6 +8,7 @@ import TodayView from './components/TodayView.jsx'
 import CategorySettingsModal from './components/CategorySettingsModal.jsx'
 import BottomTabBar from './components/BottomTabBar.jsx'
 import { useNativeBackButton } from './hooks/useNativeBackButton.js'
+import IosFeatureLinks from './components/IosFeatureLinks.jsx'
 import NavigationSidebar from './components/NavigationSidebar.jsx'
 import NotificationCenter from './components/NotificationCenter.jsx'
 import AnnouncementBanner from './components/AnnouncementBanner.jsx'
@@ -37,6 +38,8 @@ import {
   getYearEndReviewSeenKey,
   fetchYearEndReviewStats,
 } from './services/yearEndReviewService.js'
+import { listenNativeNavigation } from './services/iosNativeService.js'
+import { isIosApp } from './utils/platform.js'
 import { useNotifications } from './hooks/useNotifications.js'
 import { isFirstDayOfMonth, getLastMonthInfo } from './utils/summaryReminder.js'
 import { markBacklogStaleReminderShown } from './services/backlogStaleReminderService.js'
@@ -367,6 +370,17 @@ function AppContent() {
     }
   }, [user, loading])
 
+  // iOS 위젯·잠금화면 버튼으로 들어오면 해당 화면을 연다 (로그인 전 요청은 네이티브가 보관한다)
+  const userId = user?.id
+  const [shouldFocusBacklogInput, setShouldFocusBacklogInput] = useState(false)
+  useEffect(() => {
+    if (!userId || loading) return undefined
+    return listenNativeNavigation(({ view, add }) => {
+      setCurrentView(view)
+      if (add) setShouldFocusBacklogInput(true)
+    })
+  }, [userId, loading])
+
   // 전역 함수 설정 (다른 컴포넌트에서 직접 호출 가능) 및 알림 새로고침 이벤트 리스너
   useEffect(() => {
     window.setCurrentView = setCurrentView
@@ -661,8 +675,14 @@ function AppContent() {
         {/* 메인 컨텐츠 */}
         <main className="pt-8 pb-24 md:pb-8">
         <Suspense fallback={VIEW_LOADING}>
+        {currentView === 'today' && isIosApp() && <IosFeatureLinks />}
         {currentView === 'today' && <TodayView appTheme={appTheme} />}
-        {currentView === 'backlog' && <BacklogView />}
+        {currentView === 'backlog' && (
+          <BacklogView
+            shouldFocusInput={shouldFocusBacklogInput}
+            onInputFocused={() => setShouldFocusBacklogInput(false)}
+          />
+        )}
         {currentView === 'routines' && <RoutineView />}
         {currentView === 'todo-calendar' && <TodoCalendarView />}
         {currentView === 'schedule-calendar' && <ScheduleCalendarView />}

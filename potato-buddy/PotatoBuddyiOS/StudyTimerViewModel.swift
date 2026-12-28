@@ -138,7 +138,7 @@ final class StudyTimerViewModel: ObservableObject {
 #if canImport(ActivityKit)
 @available(iOS 16.1, *)
 @MainActor
-private final class StudyTimerLiveActivityManager {
+final class StudyTimerLiveActivityManager {
     static let shared = StudyTimerLiveActivityManager()
     private var activity: Activity<StudyTimerLiveActivityAttributes>?
 

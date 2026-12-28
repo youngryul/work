@@ -2,6 +2,7 @@ import { supabase } from '../config/supabase.js'
 import { isNativeApp } from '../utils/platform.js'
 import { NATIVE_CALLBACK_URL, NATIVE_RECOVERY_URL } from '../constants/nativeApp.js'
 import { openLoginBrowser } from './nativeAuthService.js'
+import { clearNativeSession } from './iosNativeService.js'
 import {
   syncAuthUserId,
   getUserFromPersistedSession,
@@ -219,6 +220,8 @@ export async function signOut() {
     }
   } finally {
     syncAuthUserId(null)
+    // 네이티브 세션이 남으면 다음 실행 때 다시 로그인되므로 함께 지운다
+    await clearNativeSession().catch((error) => console.error('iOS 로그아웃 오류:', error))
     try {
       if (typeof window !== 'undefined') {
         window.localStorage.removeItem('sb-auth-token')
@@ -227,6 +230,14 @@ export async function signOut() {
       // localStorage 접근 실패는 무시
     }
   }
+}
+
+/**
+ * 회원 탈퇴: 내 데이터와 계정을 지운다 (supabase-delete-account.sql). 되돌릴 수 없다.
+ */
+export async function deleteMyAccount() {
+  const { error } = await supabase.rpc('delete_my_account')
+  if (error) throw error
 }
 
 /**

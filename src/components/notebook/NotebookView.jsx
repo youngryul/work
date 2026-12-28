@@ -5,6 +5,8 @@ import {
   searchNotebookPages,
   createNotebookSignedUrls,
 } from '../../services/notebookService.js'
+import { openNativeScreen } from '../../services/iosNativeService.js'
+import { isIosApp } from '../../utils/platform.js'
 import ViewPageTitle from '../ViewPageTitle.jsx'
 
 /** 표지 색 (iOS NotebookCoverColor와 동일) */
@@ -67,6 +69,8 @@ export default function NotebookView() {
   const [notebooks, setNotebooks] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  /** 네이티브 필기 화면에서 돌아오면 늘려서 목록을 다시 불러온다 */
+  const [reloadCount, setReloadCount] = useState(0)
   // 경로 → 서명 URL
   const [urlMap, setUrlMap] = useState({})
 
@@ -100,7 +104,17 @@ export default function NotebookView() {
       }
     }
     load()
-  }, [addSignedUrls])
+  }, [addSignedUrls, reloadCount])
+
+  /** iOS 필기 화면을 열고, 닫으면 목록을 다시 불러온다 */
+  const handleOpenNativeNotebooks = async () => {
+    try {
+      await openNativeScreen('notebooks')
+      setReloadCount((count) => count + 1)
+    } catch (e) {
+      setError(e.message)
+    }
+  }
 
   // 검색어가 바뀌면 잠시 기다렸다가 검색
   useEffect(() => {
@@ -259,7 +273,17 @@ export default function NotebookView() {
   return (
     <div className="max-w-5xl mx-auto p-6">
       <ViewPageTitle icon="✍️" title="필기 노트">
-        <p className="text-sm text-gray-500">필기는 iOS 포실이 앱의 ‘더보기 › 필기 노트’에서 할 수 있어요. 웹에서는 보기만 돼요.</p>
+        {isIosApp() ? (
+          <button
+            type="button"
+            onClick={handleOpenNativeNotebooks}
+            className="min-h-[44px] rounded-full bg-sky-600 px-5 text-sm font-semibold text-white active:bg-sky-700"
+          >
+            ✍️ 필기하기
+          </button>
+        ) : (
+          <p className="text-sm text-gray-500">필기는 iOS 포실이 앱의 ‘필기 노트’에서 할 수 있어요. 웹에서는 보기만 돼요.</p>
+        )}
       </ViewPageTitle>
 
       <input

@@ -11,7 +11,8 @@ import {
   updatePassword,
 } from '../services/authService.js'
 import { listenAuthDeepLinks } from '../services/nativeAuthService.js'
-import { isNativeApp } from '../utils/platform.js'
+import { getNativeSession, syncSessionToNative } from '../services/iosNativeService.js'
+import { isIosApp, isNativeApp } from '../utils/platform.js'
 import { showToast, TOAST_TYPES } from '../components/Toast.jsx'
 import { getUserRole } from '../services/userRoleService.js'
 import {
@@ -120,6 +121,7 @@ export function AuthProvider({ children }) {
       applyAuthUser(u)
       finishLoading()
       runUserSideEffects(u)
+      syncSessionToNative(event, session)
 
       // 비밀번호 재설정 링크로 진입 시 새 비밀번호 설정 화면으로 전환
       if (event === 'PASSWORD_RECOVERY') {
@@ -144,6 +146,20 @@ export function AuthProvider({ children }) {
       subscription.unsubscribe()
     }
   }, [applyAuthUser, runUserSideEffects])
+
+  // iOS 앱: 기존 Swift 앱에서 업데이트한 첫 실행이면 그 로그인을 이어받는다
+  useEffect(() => {
+    if (!isIosApp() || getUserFromPersistedSession()) return
+    getNativeSession()
+      .then((session) => {
+        if (!session) return undefined
+        return supabase.auth.setSession({
+          access_token: session.accessToken,
+          refresh_token: session.refreshToken,
+        })
+      })
+      .catch((error) => console.error('기존 iOS 로그인 이어받기 오류:', error))
+  }, [])
 
   // 모바일 앱: Google 로그인·이메일 링크에서 앱으로 돌아온 주소 처리
   useEffect(() => {

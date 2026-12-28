@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { getBacklogTasks, createTask, moveToToday } from '../services/taskService.js'
 import { getTimeSlotInfo } from '../constants/timeSlots.js'
 import { getDefaultCategory } from '../services/categoryService.js'
@@ -13,8 +13,9 @@ import BacklogHealthCheckModal from './backlog/BacklogHealthCheckModal.jsx'
 
 /**
  * 백로그 화면 컴포넌트
+ * @param {{ shouldFocusInput?: boolean, onInputFocused?: () => void }} props - iOS 잠금화면 추가 버튼으로 열면 입력칸에 커서를 둔다
  */
-export default function BacklogView() {
+export default function BacklogView({ shouldFocusInput = false, onInputFocused }) {
   const [tasks, setTasks] = useState([])
   const [newTaskTitle, setNewTaskTitle] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('회사') // 기본값 먼저 설정
@@ -109,6 +110,13 @@ export default function BacklogView() {
   useEffect(() => {
     loadTasks()
   }, [])
+
+  const newTaskInputRef = useRef(null)
+  useEffect(() => {
+    if (!shouldFocusInput) return
+    newTaskInputRef.current?.focus()
+    onInputFocused?.()
+  }, [shouldFocusInput, onInputFocused])
 
   /**
    * 할 일 추가
@@ -234,6 +242,7 @@ export default function BacklogView() {
             />
           </div>
           <input
+            ref={newTaskInputRef}
             type="text"
             value={newTaskTitle}
             onChange={(e) => setNewTaskTitle(e.target.value)}

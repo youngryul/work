@@ -28,3 +28,11 @@ export function getWebBaseUrl() {
 export function apiUrl(path) {
   return isNativeApp() ? `${getWebBaseUrl()}${path}` : path
 }
+
+/**
+ * iOS 앱 안에서 실행 중인지 (네이티브 필기·걸음·위젯 연결이 있는 앱)
+ * @returns {boolean}
+ */
+export function isIosApp() {
+  return Capacitor.getPlatform() === 'ios'
+}

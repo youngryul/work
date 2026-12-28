@@ -4,6 +4,7 @@ import TimerBgmToggle from './TimerBgmToggle.jsx'
 import { useTimerBgm } from '../hooks/useTimerBgm.js'
 import { addStudySession, formatStudyDuration } from '../services/studyTimeService.js'
 import StudyTimerCategoryPicker from './StudyTimerCategoryPicker.jsx'
+import { endStudyTimerActivity, syncStudyTimerActivity } from '../services/iosNativeService.js'
 import { DEFAULT_STUDY_TIMER_CATEGORY } from '../constants/studyTimerCategories.js'
 
 const TIMER_IMAGE_BY_CATEGORY = {
@@ -64,6 +65,18 @@ export default function StudyTimerView({ onClose }) {
     }
   }, [isRunning])
 
+  // iOS 잠금화면 실시간 현황 (위 효과가 baseSecondsRef를 정리한 뒤 실행돼야 한다)
+  useEffect(() => {
+    const elapsed = baseSecondsRef.current
+    if (isRunning || elapsed > 0) {
+      syncStudyTimerActivity({ isRunning, elapsedSeconds: elapsed, category })
+    } else {
+      endStudyTimerActivity()
+    }
+  }, [isRunning, category])
+
+  useEffect(() => endStudyTimerActivity, [])
+
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') onClose?.()
@@ -77,6 +90,7 @@ export default function StudyTimerView({ onClose }) {
     setElapsedSeconds(0)
     baseSecondsRef.current = 0
     startTimeRef.current = null
+    endStudyTimerActivity()
   }
 
   const handleSave = async () => {

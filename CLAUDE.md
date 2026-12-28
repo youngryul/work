@@ -17,6 +17,7 @@ npm run preview      # Preview production build locally
 
 npm run app:sync     # 모바일 앱 번들(dist-app) 빌드 후 android/ 에 복사
 npm run app:android  # 위 작업 후 Android Studio 열기
+npm run app:ios      # (Mac) 웹 번들 복사 후 Xcode 프로젝트를 만들어 열기
 
 npm run db:generate  # Generate Drizzle ORM migrations from schema changes
 npm run db:push      # Apply schema to PostgreSQL
@@ -48,6 +49,7 @@ No Redux or Zustand. Uses React `useState`/`useContext` + `localStorage` for ses
 ### 모바일 앱 (Capacitor)
 - 웹 코드를 그대로 앱에 담는다. 앱 여부는 `src/utils/platform.js`의 `isNativeApp()`으로 구분한다
 - Vercel 함수는 상대 경로 대신 `apiUrl('/api/...')`로 부른다 (앱 화면의 origin은 localhost)
+- iOS 앱(`ios/`)은 `potato-buddy/`의 위젯·워치·필기 Swift 코드를 참조한다. 토큰 갱신은 Swift `AuthService`에서만 한다
 - 설정·iOS 전환 순서는 `CAPACITOR_SETUP.md` 참고
 
 ### AI & Edge Functions

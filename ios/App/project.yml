@@ -1,0 +1,141 @@
+# 포실이 iOS 통합 앱 (Capacitor 웹 화면 + 네이티브 위젯·워치·필기)
+# App.xcodeproj는 이 파일로 만든다: npm run ios:project (Mac, brew install xcodegen)
+# 위젯·워치·필기 코드는 복사하지 않고 potato-buddy/의 파일을 그대로 쓴다.
+name: App
+options:
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "17.0"
+    watchOS: "10.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    DEVELOPMENT_TEAM: 98UVS55F5Y
+    CODE_SIGN_STYLE: Automatic
+    # 위젯·워치 Info.plist의 버전(potato-buddy/project.yml)과 항상 같아야 한다
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+packages:
+  CapApp-SPM:
+    path: CapApp-SPM
+
+schemes:
+  App:
+    build:
+      targets:
+        App: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+
+targets:
+  App:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: App
+        excludes:
+          - Info.plist
+          - App.entitlements
+          - public
+          - capacitor.config.json
+          - config.xml
+      # npx cap copy ios 가 만드는 웹 번들과 설정
+      - path: App/public
+        type: folder
+        buildPhase: resources
+      - path: App/capacitor.config.json
+        buildPhase: resources
+      - path: App/config.xml
+        buildPhase: resources
+      # 필기·걸음·디데이 화면과 위젯·워치 연결 코드. 비교 확인이 끝나면 안 쓰는 화면을 뺀다
+      - path: ../../potato-buddy/PotatoBuddyiOS
+        excludes:
+          - PotatoBuddyiOSApp.swift
+          - Info.plist
+          - PotatoBuddyiOS.entitlements
+          - Secrets.xcconfig
+          - Secrets.xcconfig.example
+          - toeicNorangiVocab.json
+      - path: ../../potato-buddy/Shared
+    settings:
+      base:
+        # 기존 앱의 업데이트로 올라가려면 바꾸면 안 된다
+        PRODUCT_BUNDLE_IDENTIFIER: com.youngryul.potatobuddy.ios
+        INFOPLIST_FILE: App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/App.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - package: CapApp-SPM
+      - target: ScheduleWidgetExtension
+        embed: true
+      - target: PotatoBuddyWatch
+        embed: true
+
+  ScheduleWidgetExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: ../../potato-buddy/ScheduleWidget
+        excludes:
+          - Info.plist
+          - "*.md"
+      - path: ../../potato-buddy/Shared/WidgetScheduleStore.swift
+      - path: ../../potato-buddy/Shared/DDayStore.swift
+      - path: ../../potato-buddy/Shared/QuickAddBacklogIntent.swift
+      - path: ../../potato-buddy/Shared/WidgetWeatherModels.swift
+      - path: ../../potato-buddy/Shared/StudyTimerLiveActivityAttributes.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.youngryul.potatobuddy.ios.schedulewidget
+        INFOPLIST_FILE: ../../potato-buddy/ScheduleWidget/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ../../potato-buddy/ScheduleWidget/ScheduleWidget.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"
+
+  PotatoBuddyWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: ../../potato-buddy/PotatoBuddyWatch
+        excludes:
+          - Info.plist
+      - path: ../../potato-buddy/PotatoBuddyWatchShared
+      - path: ../../potato-buddy/Shared/Config.swift
+      - path: ../../potato-buddy/Shared/TaskItem.swift
+      - path: ../../potato-buddy/Shared/JellyRewardConstants.swift
+      - path: ../../potato-buddy/Shared/WatchSyncMessage.swift
+      - path: ../../potato-buddy/Shared/Error+Cancellation.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.youngryul.potatobuddy.ios.watchkitapp
+        INFOPLIST_FILE: ../../potato-buddy/PotatoBuddyWatch/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ../../potato-buddy/PotatoBuddyWatch/PotatoBuddyWatch.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - target: PotatoBuddyWatchWidgetExtension
+        embed: true
+
+  PotatoBuddyWatchWidgetExtension:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: ../../potato-buddy/PotatoBuddyWatchWidget
+        excludes:
+          - Info.plist
+      - path: ../../potato-buddy/PotatoBuddyWatchShared
+      - path: ../../potato-buddy/Shared/Config.swift
+      - path: ../../potato-buddy/Shared/TaskItem.swift
+      - path: ../../potato-buddy/Shared/JellyRewardConstants.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.youngryul.potatobuddy.ios.watchkitapp.widget
+        INFOPLIST_FILE: ../../potato-buddy/PotatoBuddyWatchWidget/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ../../potato-buddy/PotatoBuddyWatchWidget/PotatoBuddyWatchWidget.entitlements

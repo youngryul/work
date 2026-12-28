@@ -1,0 +1,19 @@
+App/build
+App/Pods
+App/output
+App/App/public
+DerivedData
+xcuserdata
+
+# Cordova plugins for Capacitor
+capacitor-cordova-ios-plugins
+
+# Generated Config files
+App/App/capacitor.config.json
+App/App/config.xml
+
+# project.yml로 만드는 Xcode 프로젝트
+App/App.xcodeproj
+
+# cap sync가 만드는 플러그인 링크
+App/CapApp-SPM/symlinks

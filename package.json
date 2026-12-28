@@ -18,7 +18,9 @@
     "db:studio": "drizzle-kit studio",
     "announce": "node scripts/create-announcement.js",
     "db:seed-toeic-vocab": "node scripts/seed-toeic-vocab-catalog.mjs",
-    "storage:recompress": "node --env-file=.env scripts/recompress-storage-images.mjs"
+    "storage:recompress": "node --env-file=.env scripts/recompress-storage-images.mjs",
+    "ios:project": "cd ios/App && xcodegen generate",
+    "app:ios": "npm run build:app && cap copy ios && npm run ios:project && cap update ios && cap open ios"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
@@ -26,6 +28,7 @@
     "@capacitor/browser": "^9.0.3",
     "@capacitor/core": "^9.2.1",
     "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/ios": "^9.2.1",
     "@capacitor/local-notifications": "^9.0.1",
     "@capacitor/share": "^9.0.3",
     "@supabase/supabase-js": "^2.39.0",
