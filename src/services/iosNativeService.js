@@ -68,6 +68,15 @@ export async function openNativeScreen(screen) {
 }
 
 /**
+ * 손글씨 일기 화면을 열고, 닫힐 때까지 기다린다. 저장은 네이티브에서 끝난다.
+ * @param {{ date: string, content: string }} diary - content는 작성 중인 글
+ * @returns {Promise<{ saved: boolean, content?: string }>}
+ */
+export async function openDiaryHandwriting({ date, content }) {
+  return PotatoNative.openDiaryHandwriting({ date, content })
+}
+
+/**
  * 위젯·제어 센터 버튼에서 온 화면 열기 요청을 감시한다.
  * @param {(request: { view: string, add: boolean }) => void} onNavigate
  * @returns {() => void} 해제 함수

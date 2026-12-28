@@ -40,6 +40,7 @@ function normalizeDiaryRow(data) {
     fourCutUrl: data.four_cut_url || null,
     fourCutSceneUrls: parseSceneUrls(data.four_cut_scene_urls),
     coverImageUrl: data.cover_image_url || null,
+    handwritingPreviewPath: data.handwriting_preview_path || null,
   }
 }
 

@@ -11,6 +11,9 @@ struct DiaryItem: Codable, Identifiable {
     let fourCutSceneUrls: [String]
     let coverImageUrl: String?
     let attachedImages: [String]
+    /// 손글씨 일기 획 원본·이미지 경로 (비공개 notebooks 버킷)
+    let handwritingDrawingPath: String?
+    let handwritingPreviewPath: String?
 
     enum CodingKeys: String, CodingKey {
         case id, date, content, emotion
@@ -20,6 +23,8 @@ struct DiaryItem: Codable, Identifiable {
         case fourCutSceneUrls = "four_cut_scene_urls"
         case coverImageUrl = "cover_image_url"
         case attachedImages = "attached_images"
+        case handwritingDrawingPath = "handwriting_drawing_path"
+        case handwritingPreviewPath = "handwriting_preview_path"
     }
 
     init(from decoder: Decoder) throws {
@@ -34,13 +39,16 @@ struct DiaryItem: Codable, Identifiable {
         fourCutSceneUrls = try c.decodeIfPresent([String].self, forKey: .fourCutSceneUrls) ?? []
         coverImageUrl = try c.decodeIfPresent(String.self, forKey: .coverImageUrl)
         attachedImages = try c.decodeIfPresent([String].self, forKey: .attachedImages) ?? []
+        handwritingDrawingPath = try c.decodeIfPresent(String.self, forKey: .handwritingDrawingPath)
+        handwritingPreviewPath = try c.decodeIfPresent(String.self, forKey: .handwritingPreviewPath)
     }
 
     init(
         id: String, date: String, content: String,
         imageUrl: String? = nil, imagePrompt: String? = nil, emotion: String? = nil,
         fourCutUrl: String? = nil, fourCutSceneUrls: [String] = [],
-        coverImageUrl: String? = nil, attachedImages: [String] = []
+        coverImageUrl: String? = nil, attachedImages: [String] = [],
+        handwritingDrawingPath: String? = nil, handwritingPreviewPath: String? = nil
     ) {
         self.id = id
         self.date = date
@@ -52,6 +60,8 @@ struct DiaryItem: Codable, Identifiable {
         self.fourCutSceneUrls = fourCutSceneUrls
         self.coverImageUrl = coverImageUrl
         self.attachedImages = attachedImages
+        self.handwritingDrawingPath = handwritingDrawingPath
+        self.handwritingPreviewPath = handwritingPreviewPath
     }
 
     /// 달력 셀 등에 쓸 대표 썸네일. 우선순위: 대문 지정 > 기존 1컷 이미지 > AI 4컷 첫 장면 > AI 4컷 스트립 > 첫 첨부 사진

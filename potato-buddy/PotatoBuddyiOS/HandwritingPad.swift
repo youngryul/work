@@ -191,7 +191,12 @@ enum HandwritingRecognizer {
 
     /// 손글씨를 글자로 인식한다. 실패하면 빈 문자열을 반환한다.
     static func recognize(_ drawing: PKDrawing) async -> String {
-        guard !drawing.strokes.isEmpty else { return "" }
+        await recognizeLines(drawing).joined(separator: " ")
+    }
+
+    /// 손글씨를 줄 단위로 인식한다. 실패하면 빈 배열을 반환한다.
+    static func recognizeLines(_ drawing: PKDrawing) async -> [String] {
+        guard !drawing.strokes.isEmpty else { return [] }
 
         // 인식률을 위해 흰 배경 위에 그린 이미지를 사용
         let inkImage = render(drawing, scale: 2)
@@ -202,9 +207,9 @@ enum HandwritingRecognizer {
             context.fill(CGRect(origin: .zero, size: inkImage.size))
             inkImage.draw(at: .zero)
         }
-        guard let cgImage = flattened.cgImage else { return "" }
+        guard let cgImage = flattened.cgImage else { return [] }
 
-        return await Task.detached(priority: .userInitiated) {
+        return await Task.detached(priority: .userInitiated) { () -> [String] in
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.recognitionLanguages = ["ko-KR", "en-US"]
@@ -213,21 +218,33 @@ enum HandwritingRecognizer {
             do {
                 try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
             } catch {
-                return ""
+                return []
             }
-
-            let observations = request.results ?? []
-            // 위에서 아래, 왼쪽에서 오른쪽 순서로 이어 붙인다
-            let sorted = observations.sorted {
-                abs($0.boundingBox.midY - $1.boundingBox.midY) > 0.1
-                    ? $0.boundingBox.midY > $1.boundingBox.midY
-                    : $0.boundingBox.minX < $1.boundingBox.minX
-            }
-            return sorted
-                .compactMap { $0.topCandidates(1).first?.string }
-                .joined(separator: " ")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return groupIntoLines(request.results ?? [])
         }.value
+    }
+
+    /// 인식 결과를 위에서 아래로 줄을 나누고, 줄 안에서는 왼쪽부터 이어 붙인다.
+    /// 여러 줄을 쓰면 줄 간격이 이미지 높이에 비해 작아지므로 글자 높이를 기준으로 나눈다.
+    private static func groupIntoLines(_ observations: [VNRecognizedTextObservation]) -> [String] {
+        var lines: [[VNRecognizedTextObservation]] = []
+        for item in observations.sorted(by: { $0.boundingBox.midY > $1.boundingBox.midY }) {
+            if let first = lines.last?.first,
+               first.boundingBox.midY - item.boundingBox.midY
+                < min(first.boundingBox.height, item.boundingBox.height) / 2 {
+                lines[lines.count - 1].append(item)
+            } else {
+                lines.append([item])
+            }
+        }
+        return lines
+            .map { line in
+                line.sorted { $0.boundingBox.minX < $1.boundingBox.minX }
+                    .compactMap { $0.topCandidates(1).first?.string }
+                    .joined(separator: " ")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            .filter { !$0.isEmpty }
     }
 
     /// 다크 모드와 관계없이 검정 잉크로 렌더링

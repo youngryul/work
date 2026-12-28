@@ -201,6 +201,7 @@
 		E07C57782C90A202B7737328 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 607BDE05A4DD4BE69A4932DA /* TodayView.swift */; };
 		E2E46C893C33A877D3581C78 /* 타이머운동.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B18728E2F87601982F12D292 /* 타이머운동.jpg */; };
 		E30B5AF81C3E6842D2AB1DDB /* DiaryFourCutViewerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F55E0CD24BF254EBC1B0288 /* DiaryFourCutViewerView.swift */; };
+		A1D1A7F0D1A24C0E9B5E0002 /* DiaryHandwritingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D1A7F0D1A24C0E9B5E0001 /* DiaryHandwritingView.swift */; };
 		E36C962B966204F6559F1749 /* ScheduleWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 97B324C9F1AB5D40D49B5E29 /* ScheduleWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E55319BA3F5F13380251C8DB /* CharacterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34391A214A69FA4C5B297D86 /* CharacterView.swift */; };
 		E6235A9B21BDDCE08A3F6B79 /* MenstrualItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57E22CB2A26C939DAFA03960 /* MenstrualItem.swift */; };
@@ -346,6 +347,7 @@
 		5BB2F61DEE70BBB4A496E152 /* TimerHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerHubView.swift; sourceTree = "<group>"; };
 		5D2D4C4A3C3B2F47622C09D6 /* WatchConstants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchConstants.swift; sourceTree = "<group>"; };
 		5F55E0CD24BF254EBC1B0288 /* DiaryFourCutViewerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiaryFourCutViewerView.swift; sourceTree = "<group>"; };
+		A1D1A7F0D1A24C0E9B5E0001 /* DiaryHandwritingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiaryHandwritingView.swift; sourceTree = "<group>"; };
 		607BDE05A4DD4BE69A4932DA /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
 		6320DB8612B044B1392DDE75 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		63553EC69C58CF3D81F60ECF /* StepCounterService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StepCounterService.swift; sourceTree = "<group>"; };
@@ -593,6 +595,7 @@
 				21AB48C2F4C5C639FB20770F /* DiaryDetailView.swift */,
 				71D9DC1A00BF179605842B1F /* DiaryFourCutOrchestrator.swift */,
 				5F55E0CD24BF254EBC1B0288 /* DiaryFourCutViewerView.swift */,
+				A1D1A7F0D1A24C0E9B5E0001 /* DiaryHandwritingView.swift */,
 				821B2BACCEA28BF8AF51F521 /* DiaryMemory.swift */,
 				677026DF5D7BCBF839975C58 /* DiaryShareCardView.swift */,
 				AA45A059D767790CAD736514 /* DiarySketchImageComposer.swift */,
@@ -1124,6 +1127,7 @@
 				70F8AF1713DE76A1766361C3 /* DiaryDetailView.swift in Sources */,
 				4A0F60970B4D6719EBC20479 /* DiaryFourCutOrchestrator.swift in Sources */,
 				E30B5AF81C3E6842D2AB1DDB /* DiaryFourCutViewerView.swift in Sources */,
+				A1D1A7F0D1A24C0E9B5E0002 /* DiaryHandwritingView.swift in Sources */,
 				A7125755B5C6272EF6489109 /* DiaryItem.swift in Sources */,
 				749A34BD459317D6C01D82C6 /* DiaryMemory.swift in Sources */,
 				C19889FC0500DEE57434572B /* DiaryShareCardView.swift in Sources */,

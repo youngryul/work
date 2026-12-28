@@ -399,6 +399,8 @@ export const diaries = pgTable('diaries', {
   fourCutSceneUrls: text('four_cut_scene_urls'), // jsonb 배열 (AI 4컷 개별 장면 URL)
   photoFourCutUrl: text('photo_four_cut_url'), // (미사용) 이전 사진 4컷 스트립 URL — 사진은 attached_images로만 관리
   coverImageUrl: text('cover_image_url'), // 달력 대문 이미지 URL
+  handwritingDrawingPath: text('handwriting_drawing_path'), // 손글씨 획 원본 경로 (비공개 notebooks 버킷)
+  handwritingPreviewPath: text('handwriting_preview_path'), // 손글씨 이미지 경로 (비공개 notebooks 버킷)
   createdAt: timestamp('createdat').defaultNow().notNull(),
   updatedAt: timestamp('updatedat').defaultNow().notNull(),
 })

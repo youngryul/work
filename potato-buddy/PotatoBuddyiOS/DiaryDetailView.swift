@@ -139,6 +139,11 @@ struct DiaryDetailView: View {
                             .padding(.bottom, 12)
                     }
 
+                    if let path = diary.handwritingPreviewPath {
+                        DiaryHandwritingPreview(path: path)
+                            .padding(.bottom, 12)
+                    }
+
                     Text(diary.content)
                         .font(.system(size: 17))
                         .foregroundStyle(SketchbookStyle.ink)

@@ -166,12 +166,13 @@ final class NotebookCanvasContainer: UIView {
     }
 
     func configure(pageSize: CGSize, background: UIImage?, resetZoom: Bool) {
-        let sizeChanged = self.pageSize != pageSize
+        // 높이만 늘어난 경우(일기 종이 늘리기)는 보던 위치를 유지한다
+        let widthChanged = self.pageSize.width != pageSize.width
         self.pageSize = pageSize
         backgroundView.image = background
         backgroundView.bounds = CGRect(origin: .zero, size: pageSize)
         photoLayer.bounds = CGRect(origin: .zero, size: pageSize)
-        if resetZoom || sizeChanged {
+        if resetZoom || widthChanged {
             applyFitZoom()
             canvas.setContentOffset(CGPoint(x: -canvas.contentInset.left, y: 0), animated: false)
         } else {

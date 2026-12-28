@@ -43,6 +43,7 @@ struct DiaryWriteView: View {
     @State private var progressDone = 0
     @State private var progressTotal = 4
     @State private var errorMessage = ""
+    @State private var showHandwriting = false
 
     init(
         date: String, existingDiary: DiaryItem?,
@@ -157,6 +158,10 @@ struct DiaryWriteView: View {
                     HStack {
                         Text("오늘 있었던 일").font(.system(size: 17)).foregroundStyle(SketchbookStyle.ink)
                         Spacer()
+                        Button("✍️ 손글씨로 쓰기") { showHandwriting = true }
+                            .font(.system(size: 14))
+                            .foregroundStyle(SketchbookStyle.greenText)
+                            .disabled(isSaving || isSavingPhotos)
                         Text("\(content.count)자").font(.system(size: 12)).foregroundStyle(SketchbookStyle.muted)
                     }
                     .padding(.bottom, 7)
@@ -170,6 +175,11 @@ struct DiaryWriteView: View {
                         .background(Color.white)
                         .overlay(RoundedRectangle(cornerRadius: 4).stroke(SketchbookStyle.ink, lineWidth: 2.5))
                         .padding(.bottom, 14)
+
+                    if let path = currentDiary?.handwritingPreviewPath {
+                        DiaryHandwritingPreview(path: path)
+                            .padding(.bottom, 14)
+                    }
 
                     HStack(spacing: 9) {
                         Text("오늘의 감정").font(.system(size: 14)).foregroundStyle(SketchbookStyle.muted)
@@ -216,6 +226,16 @@ struct DiaryWriteView: View {
 
             if isSaving {
                 generatingOverlay
+            }
+        }
+        .fullScreenCover(isPresented: $showHandwriting) {
+            DiaryHandwritingView(date: date, currentContent: content) { saved in
+                showHandwriting = false
+                guard let saved else { return }
+                latestDiary = saved
+                content = saved.content
+                onAutoSaved(saved)
+                Task { await NotificationService.shared.refreshIfEnabled() }
             }
         }
     }

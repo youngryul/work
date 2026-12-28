@@ -9,6 +9,10 @@ import {
   updateDiaryCoverImage,
 } from '../services/diaryService.js'
 import { uploadImage } from '../services/imageService.js'
+import { createNotebookSignedUrls } from '../services/notebookService.js'
+import { openDiaryHandwriting } from '../services/iosNativeService.js'
+import { isIosApp } from '../utils/platform.js'
+import { notifyJellyUpdated } from '../utils/jellyEvents.js'
 import { markDiaryReminderShown } from '../services/diaryReminderService.js'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import AiTokenBalanceBadge from './AiTokenBalanceBadge.jsx'
@@ -65,6 +69,8 @@ export default function DiaryForm({
   const [showFourCutModal, setShowFourCutModal] = useState(false) // 레거시 4컷 보기
   const [isCreatingAiCover, setIsCreatingAiCover] = useState(false)
   const [isUpdatingCover, setIsUpdatingCover] = useState(false)
+  const [isHandwritingOpen, setIsHandwritingOpen] = useState(false) // iOS 손글씨 화면이 열려 있는지
+  const [handwritingUrl, setHandwritingUrl] = useState(null) // 손글씨 이미지 서명 URL
 
   const { balance: tokenBalance, generationCost } = useAiTokenInfo(
     tokenRefreshDep ?? selectedDate,
@@ -99,6 +105,38 @@ export default function DiaryForm({
       }
     } catch (error) {
       console.error('일기 로드 실패:', error)
+    }
+  }
+
+  // 손글씨 이미지는 비공개 버킷에 있어 서명 URL로 보여준다
+  const handwritingPreviewPath = existingDiary?.handwritingPreviewPath ?? null
+  useEffect(() => {
+    setHandwritingUrl(null)
+    if (!handwritingPreviewPath) return undefined
+    let isCancelled = false
+    createNotebookSignedUrls([handwritingPreviewPath]).then((urls) => {
+      if (!isCancelled) setHandwritingUrl(urls[handwritingPreviewPath] ?? null)
+    })
+    return () => {
+      isCancelled = true
+    }
+  }, [handwritingPreviewPath])
+
+  /** iOS 앱: 애플 펜슬로 쓰는 화면 열기 (저장은 네이티브에서 끝난다) */
+  const handleOpenHandwriting = async () => {
+    setIsHandwritingOpen(true)
+    try {
+      const result = await openDiaryHandwriting({ date: selectedDate, content })
+      if (!result.saved) return
+      setContent(result.content)
+      await loadExistingDiary()
+      notifyJellyUpdated()
+      showToast('손글씨 일기가 저장되었습니다.', TOAST_TYPES.SUCCESS)
+    } catch (error) {
+      console.error('손글씨 화면 열기 오류:', error)
+      showToast('손글씨 화면을 열지 못했어요. 다시 시도해 주세요.', TOAST_TYPES.ERROR)
+    } finally {
+      setIsHandwritingOpen(false)
     }
   }
 
@@ -645,9 +683,21 @@ export default function DiaryForm({
 
       <div className="space-y-5">
         <div>
-          <label className="block text-base font-medium text-gray-700 mb-2 font-sans">
-            오늘의 일기
-          </label>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <label className="block text-base font-medium text-gray-700 font-sans">
+              오늘의 일기
+            </label>
+            {isIosApp() && (
+              <button
+                type="button"
+                onClick={handleOpenHandwriting}
+                disabled={isHandwritingOpen || isBusy || isSavingPhotos || isUploadingPhotos}
+                className="min-h-[44px] rounded-lg bg-green-100 px-4 text-sm font-medium text-green-700 active:bg-green-200 disabled:opacity-50 font-sans"
+              >
+                ✍️ {handwritingPreviewPath ? '손글씨 이어 쓰기' : '손글씨로 쓰기'}
+              </button>
+            )}
+          </div>
           <textarea
             value={content}
             onChange={(e) => setContent(e.target.value)}
@@ -655,6 +705,13 @@ export default function DiaryForm({
             placeholder="오늘 하루를 기록해보세요..."
             className="w-full h-72 p-4 border-2 border-green-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400 text-base bg-white font-sans resize-none"
           />
+          {handwritingUrl && (
+            <img
+              src={handwritingUrl}
+              alt="손글씨 일기"
+              className="mt-3 w-full rounded-lg border-2 border-green-200 bg-white"
+            />
+          )}
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">

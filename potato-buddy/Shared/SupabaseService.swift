@@ -384,7 +384,8 @@ final class SupabaseService {
 
     // MARK: - 월별 일기 목록 조회
 
-    private static let diarySelectColumns = "id,date,content,image_url,image_prompt,emotion,four_cut_url,four_cut_scene_urls,cover_image_url,attached_images"
+    /// 새 컬럼이 아직 없는 DB에서도 조회가 실패하지 않도록 이름을 나열하지 않는다
+    private static let diarySelectColumns = "*"
 
     func fetchDiaries(year: Int, month: Int) async throws -> [DiaryItem] {
         let (userId, token) = await authInfo()
@@ -508,6 +509,23 @@ final class SupabaseService {
         let item = try await upsertDiary(["date": date, "content": content])
         let awarded = try await awardJellyForDiary(date: date)
         return (item, awarded)
+    }
+
+    // MARK: - 일기 저장 (손글씨)
+
+    /// 손글씨 파일 경로와 인식한 글을 저장한다. 경로가 nil이면 손글씨를 지운다.
+    func saveDiaryHandwriting(
+        date: String, content: String, drawingPath: String?, previewPath: String?
+    ) async throws -> DiaryItem {
+        let item = try await upsertDiary([
+            "date": date,
+            "content": content,
+            "handwriting_drawing_path": drawingPath ?? NSNull(),
+            "handwriting_preview_path": previewPath ?? NSNull(),
+        ] as [String: Any])
+        // 젤리는 날짜당 1회만 지급됨. 저장은 끝났으므로 지급 실패는 무시한다
+        _ = try? await awardJellyForDiary(date: date)
+        return item
     }
 
     // MARK: - 대문 이미지 선택 변경

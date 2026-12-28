@@ -14,6 +14,7 @@ public class PotatoNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "clearSession", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "refreshSession", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openScreen", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openDiaryHandwriting", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncStudyTimer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "endStudyTimer", returnType: CAPPluginReturnPromise),
     ]
@@ -145,20 +146,52 @@ public class PotatoNativePlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         Task { @MainActor in
-            guard AuthService.shared.isLoggedIn else {
-                call.reject("로그인이 필요합니다.")
-                return
+            self.presentFullScreen(call) { close in
+                NativeScreenView(screen: screen) { close([:]) }
             }
-            guard let host = self.bridge?.viewController, host.presentedViewController == nil else {
-                call.reject("이미 다른 화면이 열려 있습니다.")
-                return
-            }
-            let controller = UIHostingController(rootView: NativeScreenView(screen: screen) { [weak host] in
-                host?.dismiss(animated: true) { call.resolve() }
-            })
-            controller.modalPresentationStyle = .fullScreen
-            host.present(controller, animated: true)
         }
+    }
+
+    /// 손글씨 일기 화면. 저장은 네이티브가 끝내고, 웹에는 저장 여부와 일기 글만 알려준다
+    @objc func openDiaryHandwriting(_ call: CAPPluginCall) {
+        guard let date = call.getString("date"), !date.isEmpty else {
+            call.reject("일기 날짜가 없습니다.")
+            return
+        }
+        let content = call.getString("content") ?? ""
+        Task { @MainActor in
+            self.presentFullScreen(call) { close in
+                DiaryHandwritingView(date: date, currentContent: content) { saved in
+                    if let saved {
+                        close(["saved": true, "content": saved.content])
+                    } else {
+                        close(["saved": false])
+                    }
+                }
+            }
+        }
+    }
+
+    /// SwiftUI 화면을 전체 화면으로 띄우고, close를 부르면 닫은 뒤 웹에 응답한다
+    @MainActor
+    private func presentFullScreen<Content: View>(
+        _ call: CAPPluginCall,
+        content: (_ close: @escaping ([String: Any]) -> Void) -> Content
+    ) {
+        guard AuthService.shared.isLoggedIn else {
+            call.reject("로그인이 필요합니다.")
+            return
+        }
+        guard let host = bridge?.viewController, host.presentedViewController == nil else {
+            call.reject("이미 다른 화면이 열려 있습니다.")
+            return
+        }
+        let rootView = content { [weak host] result in
+            host?.dismiss(animated: true) { call.resolve(result) }
+        }
+        let controller = UIHostingController(rootView: rootView)
+        controller.modalPresentationStyle = .fullScreen
+        host.present(controller, animated: true)
     }
 
     // MARK: - 타이머 실시간 현황
