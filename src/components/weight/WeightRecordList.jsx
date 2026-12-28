@@ -2,6 +2,7 @@
  * 몸무게 기록 목록
  */
 import { WEIGHT_UNIT } from '../../constants/weightTracking.js'
+import { getLocalDateString } from '../../utils/localDate.js'
 
 /**
  * @param {{ records: Array, onDelete: (id: string) => void, isDeleting?: string|null }} props
@@ -18,7 +19,7 @@ export default function WeightRecordList({ records, onDelete, isDeleting = null 
   return (
     <ul className="space-y-2 max-h-64 overflow-y-auto pr-1">
       {records.map((record) => {
-        const isToday = record.recordDate === new Date().toISOString().split('T')[0]
+        const isToday = record.recordDate === getLocalDateString()
         return (
           <li
             key={record.id}

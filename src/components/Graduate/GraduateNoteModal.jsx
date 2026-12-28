@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { uploadImage } from '../../services/imageService.js'
 import { updateNote } from '../../services/graduateService.js'
+import { getLocalDateString } from '../../utils/localDate.js'
 
 /** 카테고리 라벨 */
 const CATEGORY_LABELS = {
@@ -154,7 +155,7 @@ export default function GraduateNoteModal({ note, onClose, onSaved, onDelete }) 
     if (!note) return
     isInitRef.current = true
     setTitle(note.title ?? '')
-    setNoteDate(note.note_date ?? new Date().toISOString().slice(0, 10))
+    setNoteDate(note.note_date ?? getLocalDateString())
     const loadedBlocks = Array.isArray(note.content) && note.content.length > 0
       ? note.content
       : [createBlock('paragraph')]

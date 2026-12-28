@@ -12,6 +12,7 @@ import {
 } from '../services/foodCalorieService.js'
 import { uploadImage } from '../services/imageService.js'
 import { showToast, TOAST_TYPES } from './Toast.jsx'
+import { getLocalDateString } from '../utils/localDate.js'
 
 /**
  * 음식 칼로리 계산 컴포넌트
@@ -37,7 +38,7 @@ export default function FoodCalorieCalculator() {
   // 기록 목록
   const [records, setRecords] = useState([])
   const [isLoadingRecords, setIsLoadingRecords] = useState(false)
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0])
+  const [selectedDate, setSelectedDate] = useState(getLocalDateString())
   const [dailySummary, setDailySummary] = useState(null)
   const [mealType, setMealType] = useState('') // 식사 종류 (breakfast, lunch, dinner, snack)
   
@@ -879,7 +880,7 @@ export default function FoodCalorieCalculator() {
           <div className="text-center py-8 text-gray-500">로딩 중...</div>
         ) : records.length === 0 ? (
           <div className="text-center py-8 text-gray-400">
-            {selectedDate === new Date().toISOString().split('T')[0] ? '오늘의 기록이 없습니다.' : '해당 날짜의 기록이 없습니다.'}
+            {selectedDate === getLocalDateString() ? '오늘의 기록이 없습니다.' : '해당 날짜의 기록이 없습니다.'}
           </div>
         ) : (
           <div className="space-y-4">

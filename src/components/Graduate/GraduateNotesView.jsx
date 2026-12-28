@@ -10,6 +10,7 @@ import {
   createNote,
   deleteNote,
 } from '../../services/graduateService.js'
+import { getLocalDateString } from '../../utils/localDate.js'
 import GraduateNoteModal from './GraduateNoteModal.jsx'
 import ViewPageTitle from '../ViewPageTitle.jsx'
 
@@ -123,7 +124,7 @@ export default function GraduateNotesView() {
         category,
         title: '',
         content: [],
-        noteDate: new Date().toISOString().slice(0, 10),
+        noteDate: getLocalDateString(),
       })
       setNotesByCategory((prev) => ({
         ...prev,

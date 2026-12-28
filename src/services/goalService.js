@@ -6,6 +6,7 @@ import { supabase } from '../config/supabase.js'
 import { MAX_YEARLY_GOALS } from '../constants/goalCategories.js'
 import { isFutureTrackerDay, isTodayTrackerDay } from '../constants/habitTracker.js'
 import { getCurrentUserId } from '../utils/authHelper.js'
+import { getLocalDateString } from '../utils/localDate.js'
 import {
   awardJellyForHabitTrackerFirstToday,
   awardJellyForHabitTrackerOther,
@@ -330,7 +331,7 @@ export async function createDailyCheck(checkData) {
     }
 
     // 오늘 할 일에 자동 추가 (오늘 날짜인 경우)
-    const today = new Date().toISOString().split('T')[0]
+    const today = getLocalDateString()
     if (checkData.date === today && checkData.weeklyActionId) {
       try {
         // taskService를 동적 import하여 순환 참조 방지

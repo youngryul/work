@@ -1,6 +1,7 @@
 import { getOpenAIClient } from './openaiProxy.js'
 import { supabase } from '../config/supabase.js'
 import { getCurrentUserId } from '../utils/authHelper.js'
+import { getLocalDateString } from '../utils/localDate.js'
 
 /**
  * 음식 칼로리 계산 서비스
@@ -188,7 +189,7 @@ export async function saveFoodCalorieRecord(recordData) {
       fat: recordData.fat,
       serving_size: recordData.servingSize || '1인분',
       image_url: recordData.imageUrl || null,
-      meal_date: recordData.mealDate || new Date().toISOString().split('T')[0],
+      meal_date: recordData.mealDate || getLocalDateString(),
       meal_type: recordData.mealType || null,
       notes: recordData.notes || null,
     })

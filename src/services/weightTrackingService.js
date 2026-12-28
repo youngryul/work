@@ -3,6 +3,7 @@
  */
 import { supabase } from '../config/supabase.js'
 import { getCurrentUserId } from '../utils/authHelper.js'
+import { getLocalDateString } from '../utils/localDate.js'
 import { WEIGHT_GOAL_TOLERANCE_KG } from '../constants/weightTracking.js'
 import {
   awardJellyForWeightGoalReached,
@@ -104,7 +105,7 @@ export async function saveWeightRecord(recordData) {
     throw new Error('로그인이 필요합니다.')
   }
 
-  const recordDate = recordData.recordDate || new Date().toISOString().split('T')[0]
+  const recordDate = recordData.recordDate || getLocalDateString()
   const weightKg = Number(recordData.weightKg)
 
   if (!weightKg || weightKg <= 0) {
@@ -377,5 +378,5 @@ export function calculateGoalProgress(currentWeight, targetWeight, startWeight) 
 export function getDateDaysAgo(days) {
   const date = new Date()
   date.setDate(date.getDate() - days)
-  return date.toISOString().split('T')[0]
+  return getLocalDateString(date)
 }

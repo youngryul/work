@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { createTravel, updateTravel, getTravelById } from '../../services/travelService.js'
 import { COMPANION_TYPE, COMPANION_TYPE_LABEL, PROVINCES, COMMON_TRAVEL_PURPOSE_TAGS, DEFAULT_EMOTION_TAGS } from '../../constants/travelConstants.js'
 import { showToast, TOAST_TYPES } from '../Toast.jsx'
+import { getLocalDateString } from '../../utils/localDate.js'
 
 /**
  * 여행 등록/수정 폼 컴포넌트
@@ -30,7 +31,7 @@ export default function TravelForm({ initialData, onSave, onCancel }) {
       loadTravelData()
     } else {
       // 새 여행일 경우 오늘 날짜를 기본값으로 설정
-      const today = new Date().toISOString().split('T')[0]
+      const today = getLocalDateString()
       setFormData(prev => ({
         ...prev,
         startDate: today,

@@ -1,4 +1,5 @@
 import { supabase } from '../config/supabase.js'
+import { getLocalDateString } from '../utils/localDate.js'
 
 /**
  * 대학원 노트 서비스
@@ -71,7 +72,7 @@ export async function createNote({ semesterId, subjectName, category, title, con
       category,
       title: title ?? '',
       content: content ?? [],
-      note_date: noteDate ?? new Date().toISOString().slice(0, 10),
+      note_date: noteDate ?? getLocalDateString(),
     })
     .select()
     .single()

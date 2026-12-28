@@ -7,17 +7,7 @@ import {
 } from '../constants/studyTimerCategories.js'
 import { awardJellyForStudySession } from './jellyService.js'
 import { getCurrentUserId } from '../utils/authHelper.js'
-
-/**
- * 오늘 날짜 YYYY-MM-DD (로컬)
- * @returns {string}
- */
-export function getLocalDateString(date = new Date()) {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
+import { getLocalDateString } from '../utils/localDate.js'
 
 /**
  * 초 → "1시간 20분" / "25분" / "40초"

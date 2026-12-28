@@ -15,6 +15,7 @@ import {
   isBacklogStaleOneWeek,
   isBacklogStaleTwoWeeks,
 } from '../utils/backlogStale.js'
+import { getLocalDateString } from '../utils/localDate.js'
 import { TIME_SLOTS, UNASSIGNED_SLOT, isValidTimeSlot, getTimeSlotInfo } from '../constants/timeSlots.js'
 
 /** 완료 시 표시하는 포실이 이미지 (오늘 할 일·백로그 공통) */
@@ -677,11 +678,11 @@ export default function TaskItem({
             value={scheduledDate}
             onChange={handleScheduleDateChange}
             className="w-full px-3 py-2 border-2 border-green-200 rounded-lg focus:outline-none focus:border-green-400 text-sm font-sans"
-            min={new Date().toISOString().split('T')[0]} // 오늘 이후만 선택 가능
+            min={getLocalDateString()} // 오늘 이후만 선택 가능
           />
           {scheduledDate && (
             <div className="text-xs text-gray-500 mt-1">
-              {scheduledDate === new Date().toISOString().split('T')[0] 
+              {scheduledDate === getLocalDateString() 
                 ? '오늘 날짜로 예약되어 오늘 할일로 이동됩니다.'
                 : `${scheduledDate}에 오늘 할일로 자동 이동됩니다.`}
             </div>

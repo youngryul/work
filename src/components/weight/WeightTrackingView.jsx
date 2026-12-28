@@ -23,12 +23,13 @@ import {
   JELLY_REWARD_WEIGHT_GOAL_REACHED,
   JELLY_REWARD_WEIGHT_RECORD,
 } from '../../constants/jellyRewards.js'
+import { getLocalDateString } from '../../utils/localDate.js'
 import { showToast, TOAST_TYPES } from '../Toast.jsx'
 import WeightChart from './WeightChart.jsx'
 import WeightRecordList from './WeightRecordList.jsx'
 
 export default function WeightTrackingView() {
-  const today = new Date().toISOString().split('T')[0]
+  const today = getLocalDateString()
 
   const [records, setRecords] = useState([])
   const [goal, setGoal] = useState(null)
