@@ -225,19 +225,22 @@ export default function BacklogView() {
         className="sticky z-20 mb-6 -mx-2 px-2 py-2 rounded-xl bg-white/90 backdrop-blur-sm"
         style={{ top: stickyHeaderOffset }}
       >
-        <div className="flex gap-2 items-center">
-          <CategorySelector
-            selectedCategory={selectedCategory}
-            onChange={setSelectedCategory}
-            allowDailyCategory
-          />
+        <div className="flex flex-wrap md:flex-nowrap gap-2 items-center">
+          <div className="w-full md:w-auto">
+            <CategorySelector
+              selectedCategory={selectedCategory}
+              onChange={setSelectedCategory}
+              allowDailyCategory
+            />
+          </div>
           <input
             type="text"
             value={newTaskTitle}
             onChange={(e) => setNewTaskTitle(e.target.value)}
             placeholder="새 할 일을 입력하세요..."
-            className="flex-1 px-4 py-3 text-base border-2 border-green-200 rounded-lg focus:outline-none focus:border-green-400 shadow-sm font-sans"
-            autoFocus
+            className="flex-1 min-w-0 px-4 py-3 text-base border-2 border-green-200 rounded-lg focus:outline-none focus:border-green-400 shadow-sm font-sans"
+            // 휴대폰에서는 화면을 열 때마다 키보드가 올라오지 않게 한다
+            autoFocus={window.matchMedia('(hover: hover)').matches}
           />
           <button
             type="submit"
@@ -256,7 +259,7 @@ export default function BacklogView() {
           백로그가 비어있어요. 위에서 추가해보세요! ✨
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* 왼쪽: 기본 카테고리 */}
           <div className="space-y-3 overflow-visible">
             {defaultCategoryTasks.length > 0 && (

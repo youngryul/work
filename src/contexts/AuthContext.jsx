@@ -10,6 +10,9 @@ import {
   resetPasswordForEmail,
   updatePassword,
 } from '../services/authService.js'
+import { listenAuthDeepLinks } from '../services/nativeAuthService.js'
+import { isNativeApp } from '../utils/platform.js'
+import { showToast, TOAST_TYPES } from '../components/Toast.jsx'
 import { getUserRole } from '../services/userRoleService.js'
 import {
   syncAuthUserId,
@@ -141,6 +144,15 @@ export function AuthProvider({ children }) {
       subscription.unsubscribe()
     }
   }, [applyAuthUser, runUserSideEffects])
+
+  // 모바일 앱: Google 로그인·이메일 링크에서 앱으로 돌아온 주소 처리
+  useEffect(() => {
+    if (!isNativeApp()) return undefined
+    return listenAuthDeepLinks({
+      onRecovery: () => setIsPasswordRecovery(true),
+      onError: () => showToast('로그인을 마치지 못했어요. 다시 시도해 주세요.', TOAST_TYPES.ERROR),
+    })
+  }, [])
 
   // 탭 복귀 시 세션 갱신 (auth 콜백 밖에서 실행 → 데드락 없음)
   useEffect(() => {

@@ -1,4 +1,7 @@
 import { supabase } from '../config/supabase.js'
+import { isNativeApp } from '../utils/platform.js'
+import { NATIVE_CALLBACK_URL, NATIVE_RECOVERY_URL } from '../constants/nativeApp.js'
+import { openLoginBrowser } from './nativeAuthService.js'
 import {
   syncAuthUserId,
   getUserFromPersistedSession,
@@ -46,7 +49,9 @@ export async function migrateExistingData() {
  */
 export async function signUp(email, password) {
   try {
-    const redirectTo = import.meta.env.VITE_APP_URL || 'https://work-sable-one.vercel.app/'
+    const redirectTo = isNativeApp()
+      ? NATIVE_CALLBACK_URL
+      : import.meta.env.VITE_APP_URL || 'https://work-sable-one.vercel.app/'
 
     const { data, error } = await supabase.auth.signUp({
       email,
@@ -119,15 +124,17 @@ export async function signInWithGoogle() {
       typeof window !== 'undefined'
         ? new URLSearchParams(window.location.search)
         : new URLSearchParams()
-    const redirectTo =
+    const webRedirectTo =
       search.get('redirectTo') === 'potatobuddy'
         ? `${base}/?redirectTo=potatobuddy`
         : `${base}/`
+    const redirectTo = isNativeApp() ? NATIVE_CALLBACK_URL : webRedirectTo
 
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo,
+        skipBrowserRedirect: isNativeApp(),
         queryParams: {
           access_type: 'offline',
           prompt: 'select_account',
@@ -136,6 +143,7 @@ export async function signInWithGoogle() {
     })
 
     if (error) throw error
+    if (isNativeApp()) await openLoginBrowser(data.url)
     return data
   } catch (error) {
     console.error('Google 로그인 오류:', error)
@@ -149,7 +157,9 @@ export async function signInWithGoogle() {
  */
 export async function resetPasswordForEmail(email) {
   try {
-    const redirectTo = import.meta.env.VITE_APP_URL || 'https://work-sable-one.vercel.app/'
+    const redirectTo = isNativeApp()
+      ? NATIVE_RECOVERY_URL
+      : import.meta.env.VITE_APP_URL || 'https://work-sable-one.vercel.app/'
 
     const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo,

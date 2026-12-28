@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { supabase } from '../config/supabase.js'
+import { isNativeApp } from '../utils/platform.js'
 
 /**
  * 로그인/회원가입 폼 (이메일 + Google)
@@ -56,7 +57,11 @@ export default function LoginForm() {
 
     try {
       await resetPasswordForEmail(email)
-      setMessage('비밀번호 재설정 링크를 이메일로 보냈습니다. 메일함을 확인해주세요.')
+      setMessage(
+        isNativeApp()
+          ? '비밀번호 재설정 링크를 이메일로 보냈습니다. 이 휴대폰에서 메일을 열어 링크를 눌러주세요.'
+          : '비밀번호 재설정 링크를 이메일로 보냈습니다. 메일함을 확인해주세요.',
+      )
     } catch (err) {
       setError(err.message || '비밀번호 재설정 이메일 발송에 실패했습니다.')
     } finally {
@@ -70,7 +75,8 @@ export default function LoginForm() {
     setGoogleLoading(true)
     try {
       await signInWithGoogle()
-      // 성공 시 Google로 리다이렉트되므로 여기 loading은 유지되어도 무방
+      // 웹은 Google로 이동하므로 loading을 유지하고, 앱은 화면이 남아 있어 버튼을 다시 풀어 준다
+      if (isNativeApp()) setGoogleLoading(false)
     } catch (err) {
       setError(err.message || 'Google 로그인에 실패했습니다.')
       setGoogleLoading(false)

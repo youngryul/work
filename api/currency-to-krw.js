@@ -1,3 +1,5 @@
+import { applyAppCors } from './_cors.js'
+
 /**
  * 통화 → KRW 환율 프록시 (브라우저 CORS 회피)
  * Frankfurter 우선, 실패 시 open.er-api.com 폴백
@@ -44,6 +46,8 @@ async function fetchFromOpenErApi(currencyCode) {
 }
 
 export default async function handler(req, res) {
+  applyAppCors(req, res)
+
   if (req.method === 'OPTIONS') {
     res.statusCode = 204
     res.end()

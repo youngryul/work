@@ -373,9 +373,9 @@ export default function TaskItem({
           : 'bg-white shadow-sm hover:shadow-md hover:bg-green-50'
       }`}
     >
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap md:flex-nowrap items-center gap-3">
       {/* 드래그 핸들 */}
-      <div className={`flex-shrink-0 cursor-grab active:cursor-grabbing ${
+      <div data-drag-handle className={`flex-shrink-0 touch-none cursor-grab active:cursor-grabbing ${
         isStaleTwoWeeks ? 'text-gray-700' : 'text-gray-400 hover:text-gray-600'
       }`}>
         <svg
@@ -493,14 +493,14 @@ export default function TaskItem({
         </span>
       )}
 
-      {/* 버튼 영역 (고정 너비) */}
-      <div className="flex-shrink-0 flex items-center gap-2 min-w-32 justify-end">
+      {/* 버튼 영역 (모바일: 제목 아랫줄, 데스크톱: 오른쪽 고정 너비). 마우스가 없는 기기에서는 항상 보인다 */}
+      <div className="flex-shrink-0 flex items-center gap-4 md:gap-2 w-full md:w-auto md:min-w-32 justify-end">
         {/* 뽀모도로 시작 (오늘 할 일에서만) */}
         {onStartPomodoro && !localCompleted && (
           <button
             onClick={onStartPomodoro}
             onMouseDown={(e) => e.stopPropagation()}
-            className="text-xl text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all duration-200"
+            className="text-xl text-gray-400 hover:text-red-500 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 transition-all duration-200"
             aria-label="이 할 일로 뽀모도로 시작"
             title="이 할 일로 뽀모도로 시작"
           >
@@ -516,7 +516,7 @@ export default function TaskItem({
             className={`text-xl transition-all duration-200 ${
               task.isKey
                 ? 'text-amber-500'
-                : 'text-gray-300 hover:text-amber-400 opacity-0 group-hover:opacity-100'
+                : 'text-gray-300 hover:text-amber-400 [@media(hover:hover)]:opacity-0 group-hover:opacity-100'
             }`}
             aria-label={task.isKey ? '핵심 할 일 해제' : '핵심 할 일로 표시'}
             aria-pressed={!!task.isKey}
@@ -534,7 +534,7 @@ export default function TaskItem({
           className={`text-xl transition-all duration-200 ${
             isValidTimeSlot(task.timeSlot)
               ? 'hover:scale-110'
-              : 'text-gray-400 hover:text-gray-600 opacity-0 group-hover:opacity-100'
+              : 'text-gray-400 hover:text-gray-600 [@media(hover:hover)]:opacity-0 group-hover:opacity-100'
           }`}
           aria-label="시간대 지정"
           title="시간대 지정 (오전 / 오후 / 퇴근 후)"
@@ -549,7 +549,7 @@ export default function TaskItem({
           <button
             onClick={onMoveToBacklog}
             onMouseDown={(e) => e.stopPropagation()}
-            className="px-3 py-1 bg-gray-200 text-gray-700 rounded-lg text-sm hover:bg-gray-300 transition-all duration-200 opacity-0 group-hover:opacity-100 shadow-sm whitespace-nowrap"
+            className="px-3 py-1 bg-gray-200 text-gray-700 rounded-lg text-sm hover:bg-gray-300 transition-all duration-200 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 shadow-sm whitespace-nowrap"
           >
             백로그로
           </button>
@@ -563,7 +563,7 @@ export default function TaskItem({
             className={`text-xl transition-all duration-200 ${
               task.scheduledDate
                 ? 'text-green-500 hover:text-green-600'
-                : 'text-gray-400 hover:text-gray-600 opacity-0 group-hover:opacity-100'
+                : 'text-gray-400 hover:text-gray-600 [@media(hover:hover)]:opacity-0 group-hover:opacity-100'
             }`}
             aria-label="날짜 예약"
             title={task.scheduledDate ? `예약된 날짜: ${task.scheduledDate}` : '날짜 예약'}
@@ -579,7 +579,7 @@ export default function TaskItem({
           className={`text-xl transition-all duration-200 ${
             task.memo || (task.images && task.images.length > 0)
               ? 'text-green-500 hover:text-green-600'
-              : 'text-gray-400 hover:text-gray-600 opacity-0 group-hover:opacity-100'
+              : 'text-gray-400 hover:text-gray-600 [@media(hover:hover)]:opacity-0 group-hover:opacity-100'
           }`}
           aria-label="메모"
           title={task.memo || (task.images && task.images.length > 0) ? '메모 보기/편집' : '메모 추가'}
@@ -592,7 +592,7 @@ export default function TaskItem({
           <button
             onClick={handleDelete}
             onMouseDown={(e) => e.stopPropagation()}
-            className="opacity-0 group-hover:opacity-100 transition-opacity duration-200 text-red-400 hover:text-red-600 text-3xl"
+            className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 transition-opacity duration-200 text-red-400 hover:text-red-600 text-3xl"
             aria-label="삭제"
           >
             ×
@@ -737,7 +737,7 @@ export default function TaskItem({
                   />
                   <button
                     onClick={() => handleDeleteImage(index)}
-                    className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-xs"
+                    className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center [@media(hover:hover)]:opacity-0 group-hover:opacity-100 transition-opacity text-xs"
                     aria-label="이미지 삭제"
                   >
                     ×

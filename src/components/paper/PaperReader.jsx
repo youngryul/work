@@ -1,3 +1,4 @@
+import { isNativeApp } from '../../utils/platform.js'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { extractPaperText, fetchParagraphs, translateRemaining } from '../../services/paperReaderService.js'
 import { fetchPaperNote, updatePaperNote, buildPaperReaderUrl } from '../../services/paperNoteService.js'
@@ -293,13 +294,15 @@ export default function PaperReader({ noteId, onBack, onSaved }) {
           >
             ✍️ 필기 패널
           </button>
-          <button
-            onClick={openInNewTab}
-            className="text-xs rounded-full px-3 py-1 border border-gray-200 text-gray-500 hover:bg-gray-50 shrink-0"
-            title="이 논문 보기 화면을 새 탭으로 열기"
-          >
-            새 탭 ↗
-          </button>
+          {!isNativeApp() && (
+            <button
+              onClick={openInNewTab}
+              className="text-xs rounded-full px-3 py-1 border border-gray-200 text-gray-500 hover:bg-gray-50 shrink-0"
+              title="이 논문 보기 화면을 새 탭으로 열기"
+            >
+              새 탭 ↗
+            </button>
+          )}
           {paragraphs.length > 0 && (
             <div className="flex rounded-full border border-gray-200 overflow-hidden shrink-0">
               {VIEW_MODES.map((m) => (

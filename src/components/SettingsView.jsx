@@ -4,6 +4,8 @@ import { showToast, TOAST_TYPES } from './Toast.jsx'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { APP_THEMES, POSILY_BACKGROUND_IMAGE } from '../constants/appThemes.js'
 import ClaudeConnectionSettings from './ClaudeConnectionSettings.jsx'
+import AppReminderSettings from './AppReminderSettings.jsx'
+import { isNativeApp } from '../utils/platform.js'
 
 /**
  * 설정 화면 컴포넌트
@@ -105,9 +107,19 @@ export default function SettingsView({ currentTheme = 'posily', onThemeChange })
         >
           🤖 Claude 연결
         </button>
+        {isNativeApp() && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('app-reminder')}
+            className={`px-4 py-2 rounded-lg font-semibold transition-colors ${activeTab === 'app-reminder' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`}
+          >
+            📱 휴대폰 알림
+          </button>
+        )}
       </div>
 
       {activeTab === 'claude' && <ClaudeConnectionSettings />}
+      {activeTab === 'app-reminder' && <AppReminderSettings />}
 
       {canUseNotifications && activeTab === 'notification' && (
         <div className="bg-white rounded-lg shadow-md p-6 border border-gray-200">

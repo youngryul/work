@@ -42,9 +42,17 @@ import {
 } from '../services/todayViewSettingsService.js'
 import { openPomodoroForTask } from '../constants/pomodoro.js'
 import { supabase } from '../config/supabase.js'
+import { useTouchReorder } from '../hooks/useTouchReorder.js'
 import { useAuth } from '../contexts/AuthContext.jsx'
 
 /** 섹션 표시 순서: 오전 → 오후 → 퇴근 후 → 언제든 */
+/** 터치 정렬이 마우스 드래그와 같은 처리 함수를 쓰도록 넘기는 이벤트 */
+const TOUCH_DRAG_EVENT = {
+  preventDefault() {},
+  stopPropagation() {},
+  dataTransfer: { setData() {} },
+}
+
 const SECTION_ORDER = [...TIME_SLOTS.map((slot) => slot.key), UNASSIGNED_SLOT_KEY]
 
 
@@ -797,12 +805,35 @@ export default function TodayView({ appTheme = APP_THEMES.POSILY }) {
     }
   }
 
+  /** 휴대폰: 할 일 왼쪽 손잡이를 끌어 순서·시간대 변경 */
+  const touchReorder = useTouchReorder({
+    onStart: (id, index) => {
+      const task = tasks.find((item) => String(item.id) === id)
+      if (task) handleDragStart(TOUCH_DRAG_EVENT, task.id, index)
+    },
+    onOver: ({ section, index }) => {
+      if (section) handleSlotDragOver(TOUCH_DRAG_EVENT, section, index)
+      else handleDragOver(TOUCH_DRAG_EVENT, index)
+    },
+    onDrop: ({ section, index }) => {
+      if (section) handleSlotDrop(TOUCH_DRAG_EVENT, section, index)
+      else handleDrop(TOUCH_DRAG_EVENT, index)
+    },
+    onCancel: () => {
+      handleDragEnd()
+      setSlotDragOverKey(null)
+    },
+  })
+
   /**
    * 할 일 하나 렌더 (시간대 섹션용)
    */
   const renderSlotTask = (sectionKey) => (task, index) => (
     <div
       key={task.id}
+      data-drag-id={task.id}
+      data-drop-section={sectionKey}
+      data-drop-index={index}
       draggable
       onDragStart={(e) => handleDragStart(e, task.id, index)}
       onDragOver={(e) => handleSlotDragOver(e, sectionKey, index)}
@@ -927,7 +958,7 @@ export default function TodayView({ appTheme = APP_THEMES.POSILY }) {
         {isLoading ? (
           <div className="text-center py-8 text-gray-500 text-xl">로딩 중...</div>
         ) : isSlotView && totalTodayCount > 0 ? (
-          <div className="space-y-4">
+          <div className="space-y-4" {...touchReorder}>
             {visibleSectionKeys.map((key) => {
               const sectionTasks = tasksBySection[key]
               // 집중 모드에서 '언제든' 섹션이 비어 있으면 숨김
@@ -968,10 +999,12 @@ export default function TodayView({ appTheme = APP_THEMES.POSILY }) {
               : '모든 할 일을 완료했어요! 🎉'}
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-3" {...touchReorder}>
             {incompleteTasks.map((task, index) => (
               <div
                 key={task.id}
+                data-drag-id={task.id}
+                data-drop-index={index}
                 draggable
                 onDragStart={(e) => handleDragStart(e, task.id, index)}
                 onDragOver={(e) => handleDragOver(e, index)}

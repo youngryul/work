@@ -1,57 +1,13 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, lazy, Suspense } from 'react'
 import { AuthProvider, useAuth } from './contexts/AuthContext.jsx'
 import { recordUserActivity } from './services/userActivityService.js'
 import LandingPage from './components/LandingPage.jsx'
 import LoginForm from './components/LoginForm.jsx'
 import ResetPasswordView from './components/ResetPasswordView.jsx'
 import TodayView from './components/TodayView.jsx'
-import BacklogView from './components/BacklogView.jsx'
-import TodoCalendarView from './components/TodoCalendarView.jsx'
-import ScheduleCalendarView from './components/ScheduleCalendarView.jsx'
-import GraduateTimetableView from './components/GraduateTimetableView.jsx'
-import GraduateNotesView from './components/Graduate/GraduateNotesView.jsx'
-import NotebookView from './components/notebook/NotebookView.jsx'
-import MemoView from './components/memo/MemoView.jsx'
-import PaperNotesView from './components/paper/PaperNotesView.jsx'
-import CalendarView from './components/CalendarView.jsx'
-import AnnualReviewView from './components/AnnualReviewView.jsx'
-import RecordMainView from './components/RecordMainView.jsx'
-import WorkLogView from './components/worklog/WorkLogView.jsx'
-import RecordForm from './components/RecordForm.jsx'
-import GoalView from './components/goals/GoalView.jsx'
-import BucketlistView from './components/bucketlist/BucketlistView.jsx'
-import ReadingView from './components/reading/ReadingView.jsx'
-import TravelView from './components/travel/TravelView.jsx'
-import DomesticTravelView from './components/travel/DomesticTravelView.jsx'
-import TravelItineraryView from './components/travel/TravelItineraryView.jsx'
-import TravelAlbumView from './components/travel/TravelAlbumView.jsx'
-import SummerClockView from './components/SummerClockView.jsx'
-import PomodoroView from './components/PomodoroView.jsx'
-import StudyTimerView from './components/StudyTimerView.jsx'
-import FiveYearQuestionView from './components/FiveYearQuestionView.jsx'
 import CategorySettingsModal from './components/CategorySettingsModal.jsx'
-import FoodCalorieCalculator from './components/FoodCalorieCalculator.jsx'
-import WeightTrackingView from './components/weight/WeightTrackingView.jsx'
-import CongratulatoryMoneyView from './components/CongratulatoryMoneyView.jsx'
-import LedgerView from './components/ledger/LedgerView.jsx'
-import SideIncomeView from './components/SideIncomeView.jsx'
-import OfficetelPurchaseView from './components/officetel/OfficetelPurchaseView.jsx'
-import FridgeInventoryView from './components/FridgeInventoryView.jsx'
-import RecipeView from './components/recipe/RecipeView.jsx'
-import ToeicVocabView from './components/ToeicVocabView.jsx'
-import AnnouncementView from './components/AnnouncementView.jsx'
-import FeedbackView from './components/feedback/FeedbackView.jsx'
-import SettingsView from './components/SettingsView.jsx'
-import AdminDashboard from './components/admin/AdminDashboard.jsx'
-import NonogramView from './components/NonogramView.jsx'
-import SudokuView from './components/SudokuView.jsx'
-import StockWatchView from './components/stock/StockWatchView.jsx'
-import GachaView from './components/gacha/GachaView.jsx'
-import FarmView from './components/farm/FarmView.jsx'
-import FarmFieldView from './components/farm/FarmFieldView.jsx'
-import ShopView from './components/shop/ShopView.jsx'
-import MyPageView from './components/gacha/MyPageView.jsx'
-import RoutineView from './components/RoutineView.jsx'
+import BottomTabBar from './components/BottomTabBar.jsx'
+import { useNativeBackButton } from './hooks/useNativeBackButton.js'
 import NavigationSidebar from './components/NavigationSidebar.jsx'
 import NotificationCenter from './components/NotificationCenter.jsx'
 import AnnouncementBanner from './components/AnnouncementBanner.jsx'
@@ -95,6 +51,57 @@ import { useAiTokenInfo } from './hooks/useAiTokenInfo.js'
 import { RECIPE_IMAGE_GENERATION_TOKEN_COST } from './constants/aiTokenSettings.js'
 import { JELLY_UPDATED_EVENT } from './utils/jellyEvents.js'
 import { showToast, TOAST_TYPES } from './components/Toast.jsx'
+
+// 첫 화면(오늘)을 뺀 나머지 화면은 처음 열 때 불러와 첫 로딩을 줄인다
+const BacklogView = lazy(() => import('./components/BacklogView.jsx'))
+const TodoCalendarView = lazy(() => import('./components/TodoCalendarView.jsx'))
+const ScheduleCalendarView = lazy(() => import('./components/ScheduleCalendarView.jsx'))
+const GraduateTimetableView = lazy(() => import('./components/GraduateTimetableView.jsx'))
+const GraduateNotesView = lazy(() => import('./components/Graduate/GraduateNotesView.jsx'))
+const NotebookView = lazy(() => import('./components/notebook/NotebookView.jsx'))
+const MemoView = lazy(() => import('./components/memo/MemoView.jsx'))
+const PaperNotesView = lazy(() => import('./components/paper/PaperNotesView.jsx'))
+const CalendarView = lazy(() => import('./components/CalendarView.jsx'))
+const AnnualReviewView = lazy(() => import('./components/AnnualReviewView.jsx'))
+const RecordMainView = lazy(() => import('./components/RecordMainView.jsx'))
+const WorkLogView = lazy(() => import('./components/worklog/WorkLogView.jsx'))
+const RecordForm = lazy(() => import('./components/RecordForm.jsx'))
+const GoalView = lazy(() => import('./components/goals/GoalView.jsx'))
+const BucketlistView = lazy(() => import('./components/bucketlist/BucketlistView.jsx'))
+const ReadingView = lazy(() => import('./components/reading/ReadingView.jsx'))
+const TravelView = lazy(() => import('./components/travel/TravelView.jsx'))
+const DomesticTravelView = lazy(() => import('./components/travel/DomesticTravelView.jsx'))
+const TravelItineraryView = lazy(() => import('./components/travel/TravelItineraryView.jsx'))
+const TravelAlbumView = lazy(() => import('./components/travel/TravelAlbumView.jsx'))
+const SummerClockView = lazy(() => import('./components/SummerClockView.jsx'))
+const PomodoroView = lazy(() => import('./components/PomodoroView.jsx'))
+const StudyTimerView = lazy(() => import('./components/StudyTimerView.jsx'))
+const FiveYearQuestionView = lazy(() => import('./components/FiveYearQuestionView.jsx'))
+const FoodCalorieCalculator = lazy(() => import('./components/FoodCalorieCalculator.jsx'))
+const WeightTrackingView = lazy(() => import('./components/weight/WeightTrackingView.jsx'))
+const CongratulatoryMoneyView = lazy(() => import('./components/CongratulatoryMoneyView.jsx'))
+const LedgerView = lazy(() => import('./components/ledger/LedgerView.jsx'))
+const SideIncomeView = lazy(() => import('./components/SideIncomeView.jsx'))
+const OfficetelPurchaseView = lazy(() => import('./components/officetel/OfficetelPurchaseView.jsx'))
+const FridgeInventoryView = lazy(() => import('./components/FridgeInventoryView.jsx'))
+const RecipeView = lazy(() => import('./components/recipe/RecipeView.jsx'))
+const ToeicVocabView = lazy(() => import('./components/ToeicVocabView.jsx'))
+const AnnouncementView = lazy(() => import('./components/AnnouncementView.jsx'))
+const FeedbackView = lazy(() => import('./components/feedback/FeedbackView.jsx'))
+const SettingsView = lazy(() => import('./components/SettingsView.jsx'))
+const AdminDashboard = lazy(() => import('./components/admin/AdminDashboard.jsx'))
+const NonogramView = lazy(() => import('./components/NonogramView.jsx'))
+const SudokuView = lazy(() => import('./components/SudokuView.jsx'))
+const StockWatchView = lazy(() => import('./components/stock/StockWatchView.jsx'))
+const GachaView = lazy(() => import('./components/gacha/GachaView.jsx'))
+const FarmView = lazy(() => import('./components/farm/FarmView.jsx'))
+const FarmFieldView = lazy(() => import('./components/farm/FarmFieldView.jsx'))
+const ShopView = lazy(() => import('./components/shop/ShopView.jsx'))
+const MyPageView = lazy(() => import('./components/gacha/MyPageView.jsx'))
+const RoutineView = lazy(() => import('./components/RoutineView.jsx'))
+
+/** 화면 코드를 불러오는 동안 표시 */
+const VIEW_LOADING = <div className="py-12 text-center text-gray-500">불러오는 중...</div>
 
 /** 없어진 화면 id → 대신 열 화면 (localStorage에 예전 화면이 저장돼 있을 때) */
 const REMOVED_VIEW_REDIRECTS = {
@@ -279,6 +286,12 @@ function AppContent() {
   const [editingRecord, setEditingRecord] = useState(null)
   const [sidebarOpen, setSidebarOpen] = useState(false) // 모바일 사이드바 상태
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false) // 데스크톱 사이드바 접힘 상태
+  useNativeBackButton({
+    currentView,
+    setCurrentView,
+    sidebarOpen,
+    closeSidebar: () => setSidebarOpen(false),
+  })
   const [showCategorySettingsModal, setShowCategorySettingsModal] = useState(false) // 카테고리 설정 모달 표시 여부
 
   // 연말정산(올해 돌아보기) 팝업 상태
@@ -598,7 +611,7 @@ function AppContent() {
         {/* 모바일 헤더 (햄버거 메뉴) */}
         <header
           data-sticky-header
-          className={`md:hidden sticky top-0 z-50 ${
+          className={`md:hidden sticky top-0 z-[35] ${
             appTheme === APP_THEMES.EXCEL
               ? 'bg-[#217346] text-white shadow-sm'
               : 'bg-white/80 backdrop-blur-sm shadow-sm'
@@ -646,7 +659,8 @@ function AppContent() {
         )}
 
         {/* 메인 컨텐츠 */}
-        <main className="py-8">
+        <main className="pt-8 pb-24 md:pb-8">
+        <Suspense fallback={VIEW_LOADING}>
         {currentView === 'today' && <TodayView appTheme={appTheme} />}
         {currentView === 'backlog' && <BacklogView />}
         {currentView === 'routines' && <RoutineView />}
@@ -717,10 +731,18 @@ function AppContent() {
         {currentView === 'nonogram' && <NonogramView />}
         {currentView === 'sudoku' && <SudokuView />}
         {currentView === 'admin' && <AdminDashboard />}
+        </Suspense>
         <AdSenseBanner />
         </main>
       </div>
 
+      <BottomTabBar
+        currentView={currentView}
+        onViewChange={setCurrentView}
+        onOpenMenu={() => setSidebarOpen(true)}
+      />
+
+      <Suspense fallback={null}>
       {currentView === 'summer-clock' && (
         <SummerClockView onClose={() => setCurrentView('today')} />
       )}
@@ -730,6 +752,7 @@ function AppContent() {
       {currentView === 'study-timer' && (
         <StudyTimerView onClose={() => setCurrentView('today')} />
       )}
+      </Suspense>
 
       {/* 매월 1일 지난 달 통계 회고 팝업 (모든 사용자 공통) */}
       <MonthlyStatsPopupModal

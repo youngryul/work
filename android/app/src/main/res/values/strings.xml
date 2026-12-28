@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">포실이</string>
+    <string name="title_activity_main">포실이</string>
+    <string name="package_name">com.youngryul.potatobuddy</string>
+    <string name="custom_url_scheme">com.youngryul.potatobuddy</string>
+</resources>

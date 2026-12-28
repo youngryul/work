@@ -1,3 +1,4 @@
+import { applyAppCors } from './_cors.js'
 import { searchKyoboBooks } from '../src/utils/kyoboBook.js'
 
 /**
@@ -16,6 +17,8 @@ function sendJson(res, status, body) {
  * Vercel Serverless — 책 검색 (교보문고 공개 검색 페이지)
  */
 export default async function handler(req, res) {
+  applyAppCors(req, res)
+
   if (req.method === 'OPTIONS') {
     res.statusCode = 204
     res.end()

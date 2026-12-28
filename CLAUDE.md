@@ -15,6 +15,9 @@ npm run dev          # Start Vite dev server (localhost:5174)
 npm run build        # Production build → dist/
 npm run preview      # Preview production build locally
 
+npm run app:sync     # 모바일 앱 번들(dist-app) 빌드 후 android/ 에 복사
+npm run app:android  # 위 작업 후 Android Studio 열기
+
 npm run db:generate  # Generate Drizzle ORM migrations from schema changes
 npm run db:push      # Apply schema to PostgreSQL
 npm run db:studio    # Open Drizzle Studio (visual DB browser)
@@ -41,6 +44,11 @@ npm run announce     # Manually trigger announcement creation
 
 ### State Management
 No Redux or Zustand. Uses React `useState`/`useContext` + `localStorage` for session persistence (last-viewed page, user preferences).
+
+### 모바일 앱 (Capacitor)
+- 웹 코드를 그대로 앱에 담는다. 앱 여부는 `src/utils/platform.js`의 `isNativeApp()`으로 구분한다
+- Vercel 함수는 상대 경로 대신 `apiUrl('/api/...')`로 부른다 (앱 화면의 origin은 localhost)
+- 설정·iOS 전환 순서는 `CAPACITOR_SETUP.md` 참고
 
 ### AI & Edge Functions
 - Diary image generation uses OpenAI DALL-E 3 via Supabase Edge Functions (`src/services/aiImageService.js`)

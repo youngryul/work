@@ -13,6 +13,7 @@ src-tauri/target
 
 dist
 dist-ssr
+dist-app
 *.local
 
 # Editor directories and files

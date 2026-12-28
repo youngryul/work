@@ -11,6 +11,14 @@ export const SIDEBAR_HIDDEN_MENU_ITEM_IDS = new Set([
   'food-calorie',
 ])
 
+/** 모바일 하단 탭 (iOS 앱과 같은 구성, 마지막 '더보기'는 BottomTabBar가 붙인다) */
+export const MOBILE_TAB_ITEMS = [
+  { id: 'today', tabLabel: '오늘', icon: '✅' },
+  { id: 'backlog', tabLabel: '백로그', icon: '📋' },
+  { id: 'diary-calendar', tabLabel: '일기', icon: '📔' },
+  { id: 'schedule-calendar', tabLabel: '일정', icon: '🗓️' },
+]
+
 /** @deprecated 페이지 타이틀 호환용 — 사이드바는 이모지 사용 */
 export const MENU_ICON_PATHS = {
   today: '✅',

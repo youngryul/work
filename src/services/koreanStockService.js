@@ -4,9 +4,10 @@ import {
   normalizeNaverQuoteResponse,
   normalizeNaverSearchResponse,
 } from '../utils/koreanStock.js'
+import { apiUrl } from '../utils/platform.js'
 
-const KOREAN_SEARCH_API = '/api/korean-stock-search'
-const KOREAN_QUOTE_API = '/api/korean-stock-quote'
+const KOREAN_SEARCH_API = apiUrl('/api/korean-stock-search')
+const KOREAN_QUOTE_API = apiUrl('/api/korean-stock-quote')
 
 /**
  * 국내 주식 한글 검색

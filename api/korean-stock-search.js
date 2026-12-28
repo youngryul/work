@@ -1,3 +1,5 @@
+import { applyAppCors } from './_cors.js'
+
 const NAVER_SEARCH_URL = 'https://ac.stock.naver.com/ac'
 const NAVER_QUOTE_URL = 'https://m.stock.naver.com/api/stock'
 
@@ -26,6 +28,8 @@ function sendJson(res, status, body) {
  * Vercel Serverless — 국내 주식 한글 검색 (네이버 금융)
  */
 export default async function handler(req, res) {
+  applyAppCors(req, res)
+
   if (req.method === 'OPTIONS') {
     res.statusCode = 204
     res.end()

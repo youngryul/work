@@ -5,6 +5,8 @@ import {
 } from '../constants/instagramStory.js'
 import { formatDiaryDateLabel } from './formatDiaryDateLabel.js'
 import { loadImageBitmap, downloadImageBlob } from './imageBitmap.js'
+import { isNativeApp } from './platform.js'
+import { shareBlobNative } from '../services/nativeFileService.js'
 
 /**
  * 스토리용 9:16 이미지 Blob 생성
@@ -97,6 +99,12 @@ export async function shareDiaryImageToInstagramStory(imageUrl, options = {}) {
   const blob = await createInstagramStoryImageBlob(imageUrl, options)
   const safeDate = options.dateString || 'diary'
   const fileName = `posily-diary-${safeDate}.png`
+
+  if (isNativeApp()) {
+    await shareBlobNative(blob, fileName, INSTAGRAM_STORY_BRAND_LABEL)
+    return 'share'
+  }
+
   const file = new File([blob], fileName, { type: 'image/png' })
 
   if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
@@ -109,7 +117,7 @@ export async function shareDiaryImageToInstagramStory(imageUrl, options = {}) {
     }
   }
 
-  downloadImageBlob(blob, fileName)
+  await downloadImageBlob(blob, fileName)
   return 'download'
 }
 
@@ -124,6 +132,11 @@ export async function shareOrDownloadImageBlob(blob, fileName, options = {}) {
   const file = new File([blob], fileName, { type: blob.type || 'image/png' })
   const title = options.title || INSTAGRAM_STORY_BRAND_LABEL
 
+  if (isNativeApp()) {
+    await shareBlobNative(blob, fileName, title)
+    return 'share'
+  }
+
   if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
     if (navigator.canShare({ files: [file] })) {
       await navigator.share({
@@ -134,7 +147,7 @@ export async function shareOrDownloadImageBlob(blob, fileName, options = {}) {
     }
   }
 
-  downloadImageBlob(blob, fileName)
+  await downloadImageBlob(blob, fileName)
   return 'download'
 }
 

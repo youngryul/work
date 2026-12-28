@@ -33,6 +33,8 @@ export default function TimeSlotSection({
 
   return (
     <section
+      data-drop-section={slot.key}
+      data-drop-index={tasks.length}
       onDragOver={onDragOverEnd}
       onDrop={onDropEnd}
       className={`rounded-xl p-3 transition-colors duration-200 ${

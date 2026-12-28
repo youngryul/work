@@ -1,3 +1,4 @@
+import { applyAppCors } from './_cors.js'
 import { EXCHANGE_RATE_ITEMS } from '../src/constants/exchangeRates.js'
 import { normalizeNaverExchangeResponse } from '../src/utils/exchangeRate.js'
 
@@ -28,6 +29,8 @@ function sendJson(res, status, body) {
  * Vercel Serverless — 주요 환율 (네이버 금융)
  */
 export default async function handler(req, res) {
+  applyAppCors(req, res)
+
   if (req.method === 'OPTIONS') {
     res.statusCode = 204
     res.end()

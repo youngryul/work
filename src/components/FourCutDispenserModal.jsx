@@ -386,9 +386,10 @@ export default function FourCutDispenserModal({
     try {
       const blob = await ensureFramedBlob()
       setShowFramed(true)
-      downloadImageBlob(blob, `posily-fourcut-${dateLabel || 'photo'}.png`)
+      await downloadImageBlob(blob, `posily-fourcut-${dateLabel || 'photo'}.png`)
       showToast('포실이네컷 이미지를 저장했어요.', TOAST_TYPES.SUCCESS)
     } catch (error) {
+      if (error?.name === 'AbortError') return
       console.error(error)
       showToast(error?.message || '이미지 저장에 실패했습니다.', TOAST_TYPES.ERROR)
     } finally {

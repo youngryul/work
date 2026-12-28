@@ -157,9 +157,26 @@ function bookSearchDevPlugin() {
   }
 }
 
+/** `vite build --mode app` — Capacitor 앱에 넣을 번들 */
+const APP_BUILD_MODE = 'app'
+
+/** 웹용 애드센스 스크립트를 앱 번들에서 뺀다 */
+function removeAdSensePlugin() {
+  return {
+    name: 'remove-adsense',
+    transformIndexHtml: (html) =>
+      html.replace(/<script\b[^>]*adsbygoogle[^>]*>\s*<\/script>/, ''),
+  }
+}
+
 // Tauri + Vite: https://v2.tauri.app/start/frontend/vite/
-export default defineConfig({
-  plugins: [react(), koreanExchangeRatesDevPlugin(), bookSearchDevPlugin()],
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    react(),
+    koreanExchangeRatesDevPlugin(),
+    bookSearchDevPlugin(),
+    mode === APP_BUILD_MODE && removeAdSensePlugin(),
+  ],
   clearScreen: false,
   envPrefix: ['VITE_', 'TAURI_ENV_*'],
   server: {
@@ -203,8 +220,10 @@ export default defineConfig({
     },
   },
   build: {
+    // 웹·Tauri용 dist와 섞이지 않게 모바일 앱 번들은 따로 만든다
+    outDir: mode === APP_BUILD_MODE ? 'dist-app' : 'dist',
     commonjsOptions: {
       transformMixedEsModules: true,
     },
   },
-})
+}))

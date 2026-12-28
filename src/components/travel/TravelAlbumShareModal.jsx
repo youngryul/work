@@ -4,6 +4,7 @@ import {
   downloadTravelAlbumImage,
   shareTravelAlbumImage,
 } from '../../utils/travelAlbumImage.js'
+import { isNativeApp } from '../../utils/platform.js'
 import { showToast, TOAST_TYPES } from '../Toast.jsx'
 
 /**
@@ -15,7 +16,8 @@ export default function TravelAlbumShareModal({ onClose, title, periodLabel = ''
   const [previewUrl, setPreviewUrl] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isSharing, setIsSharing] = useState(false)
-  const canShareFiles = typeof navigator !== 'undefined' && typeof navigator.canShare === 'function'
+  const canShareFiles =
+    isNativeApp() || (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function')
 
   useEffect(() => {
     let cancelled = false
@@ -47,10 +49,16 @@ export default function TravelAlbumShareModal({ onClose, title, periodLabel = ''
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!blob) return
-    downloadTravelAlbumImage(blob, title)
-    showToast('앨범 이미지를 저장했습니다.', TOAST_TYPES.SUCCESS)
+    try {
+      await downloadTravelAlbumImage(blob, title)
+      showToast('앨범 이미지를 저장했습니다.', TOAST_TYPES.SUCCESS)
+    } catch (error) {
+      if (error?.name === 'AbortError') return
+      console.error('앨범 저장 오류:', error)
+      showToast('앨범 이미지를 저장하지 못했습니다.', TOAST_TYPES.ERROR)
+    }
   }
 
   const handleShare = async () => {
@@ -60,7 +68,7 @@ export default function TravelAlbumShareModal({ onClose, title, periodLabel = ''
       const shared = await shareTravelAlbumImage(blob, title)
       if (!shared) {
         // 공유 미지원 브라우저(대부분의 PC)는 저장으로 대체
-        downloadTravelAlbumImage(blob, title)
+        await downloadTravelAlbumImage(blob, title)
         showToast('이 브라우저는 바로 공유를 지원하지 않아 이미지로 저장했습니다.', TOAST_TYPES.INFO)
       }
     } catch (error) {

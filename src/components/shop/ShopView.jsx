@@ -4,6 +4,7 @@ import { useJellyBalance } from '../../hooks/useJellyBalance.js'
 import { useAiTokenInfo } from '../../hooks/useAiTokenInfo.js'
 import { getMyFarmProgress } from '../../services/farmService.js'
 import { getShopSeedJellyCost, purchaseSeedsWithJelly } from '../../services/shopService.js'
+import { isNativeApp } from '../../utils/platform.js'
 import TokenDepositRequestModal from '../TokenDepositRequestModal.jsx'
 import { showToast, TOAST_TYPES } from '../Toast.jsx'
 import ViewPageTitle from '../ViewPageTitle.jsx'
@@ -156,13 +157,13 @@ export default function ShopView() {
             <p className="text-2xl font-bold text-pink-900">{jellyBalance ?? 0}개</p>
           </div>
         </div>
-        <button
+        {!isNativeApp() && <button
           type="button"
           onClick={() => setDepositModal(SHOP_PURCHASE_TYPES.JELLY)}
           className="w-full py-3 rounded-xl bg-gradient-to-r from-pink-500 to-rose-500 text-white font-semibold hover:opacity-90 transition-opacity"
         >
           무통장 입금 · 젤리 충전 신청
-        </button>
+        </button>}
       </section>
 
       {/* AI 토큰 */}
@@ -179,13 +180,13 @@ export default function ShopView() {
             <p className="text-2xl font-bold text-amber-900">{tokenBalance ?? 0}개</p>
           </div>
         </div>
-        <button
+        {!isNativeApp() && <button
           type="button"
           onClick={() => setDepositModal(SHOP_PURCHASE_TYPES.AI_TOKEN)}
           className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white font-semibold hover:opacity-90 transition-opacity"
         >
           무통장 입금 · 토큰 충전 신청
-        </button>
+        </button>}
       </section>
 
       <TokenDepositRequestModal

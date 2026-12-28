@@ -1,5 +1,6 @@
 import { useRef, useLayoutEffect, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext.jsx'
+import { isNativeApp } from '../utils/platform.js'
 
 /**
  * 환경 변수에 pub-/ca-pub- 어떤 형식이 와도 처리
@@ -20,7 +21,9 @@ function normalizeClientId(rawId) {
  * 관리자가 유저별로 광고를 끈 경우 렌더하지 않음
  */
 export default function AdSenseBanner({ className = '' }) {
-  const { adsEnabled } = useAuth()
+  const { adsEnabled: userAdsEnabled } = useAuth()
+  // 웹용 애드센스는 앱 안에서 쓸 수 없다
+  const adsEnabled = userAdsEnabled && !isNativeApp()
   const insRef = useRef(null)
   const pushedRef = useRef(false)
   const [scriptReady, setScriptReady] = useState(false)

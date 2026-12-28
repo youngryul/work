@@ -1,4 +1,6 @@
 import { loadImageBitmap, downloadImageBlob } from './imageBitmap.js'
+import { isNativeApp } from './platform.js'
+import { shareBlobNative } from '../services/nativeFileService.js'
 
 const CANVAS_WIDTH = 1080
 const PADDING_X = 60
@@ -213,8 +215,8 @@ export function buildTravelAlbumFileName(title) {
  * @param {Blob} blob
  * @param {string} title
  */
-export function downloadTravelAlbumImage(blob, title) {
-  downloadImageBlob(blob, buildTravelAlbumFileName(title))
+export async function downloadTravelAlbumImage(blob, title) {
+  await downloadImageBlob(blob, buildTravelAlbumFileName(title))
 }
 
 /**
@@ -224,6 +226,10 @@ export function downloadTravelAlbumImage(blob, title) {
  * @returns {Promise<boolean>} 공유 시트를 띄웠으면 true, 미지원이면 false
  */
 export async function shareTravelAlbumImage(blob, title) {
+  if (isNativeApp()) {
+    await shareBlobNative(blob, buildTravelAlbumFileName(title), title || '여행 앨범')
+    return true
+  }
   const file = new File([blob], buildTravelAlbumFileName(title), { type: 'image/png' })
   if (!navigator.canShare?.({ files: [file] })) return false
   await navigator.share({ files: [file], title: title || '여행 앨범' })

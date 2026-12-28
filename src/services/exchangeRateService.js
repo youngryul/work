@@ -1,4 +1,5 @@
 import { EXCHANGE_RATE_ITEMS } from '../constants/exchangeRates.js'
+import { apiUrl } from '../utils/platform.js'
 
 const NAVER_EXCHANGE_API = 'https://api.stock.naver.com/marketindex/exchange'
 
@@ -17,7 +18,7 @@ const NAVER_EXCHANGE_API = 'https://api.stock.naver.com/marketindex/exchange'
  * @returns {Promise<ExchangeRateQuote[]>}
  */
 export async function fetchExchangeRates() {
-  const response = await fetch('/api/korean-exchange-rates')
+  const response = await fetch(apiUrl('/api/korean-exchange-rates'))
   if (!response.ok) {
     throw new Error('환율 정보를 불러오지 못했습니다.')
   }

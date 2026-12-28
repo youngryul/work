@@ -94,6 +94,7 @@ export default function DiaryShareCardModal({
       await downloadDiaryShareCard(imageUrl, { dateString, emotionLabel })
       showToast('카드 이미지가 저장되었습니다.', TOAST_TYPES.SUCCESS)
     } catch (error) {
+      if (error?.name === 'AbortError') return
       console.error('카드 저장 오류:', error)
       showToast(error?.message || '이미지 저장에 실패했습니다.', TOAST_TYPES.ERROR)
     } finally {

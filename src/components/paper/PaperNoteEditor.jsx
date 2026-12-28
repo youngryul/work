@@ -1,3 +1,4 @@
+import { isNativeApp } from '../../utils/platform.js'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { fetchPaperNote, updatePaperNote, buildPaperReaderUrl } from '../../services/paperNoteService.js'
 import PaperPdfPanel from './PaperPdfPanel.jsx'
@@ -322,7 +323,7 @@ export default function PaperNoteEditor({ noteId, topics, onBack, onSaved, onOpe
                 </p>
               )}
             </div>
-            <button
+            {!isNativeApp() && <button
               onClick={async () => {
                 await flush()
                 window.open(buildPaperReaderUrl(noteId), '_blank', 'noopener')
@@ -331,7 +332,7 @@ export default function PaperNoteEditor({ noteId, topics, onBack, onSaved, onOpe
               title="논문 보기 화면을 새 탭으로 열기"
             >
               새 탭 ↗
-            </button>
+            </button>}
             <button
               onClick={async () => {
                 await flush()

@@ -1,0 +1,14 @@
+{
+  "appId": "com.youngryul.potatobuddy",
+  "appName": "포실이",
+  "webDir": "dist-app",
+  "backgroundColor": "#fef5e7",
+  "ios": {
+    "contentInset": "always"
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "LIGHT"
+    }
+  }
+}

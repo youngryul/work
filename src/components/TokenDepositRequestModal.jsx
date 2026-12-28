@@ -11,7 +11,27 @@ import {
 } from '../constants/shop.js'
 import { submitTokenPurchaseRequest } from '../services/aiTokenPurchaseService.js'
 import { useAuth } from '../contexts/AuthContext.jsx'
+import { isNativeApp } from '../utils/platform.js'
 import { showToast, TOAST_TYPES } from './Toast.jsx'
+
+/**
+ * 앱에서는 스토어 결제 정책 때문에 무통장 충전을 열지 않는다.
+ * @param {Parameters<typeof DepositRequestForm>[0]} props
+ */
+export default function TokenDepositRequestModal(props) {
+  const { isOpen, onClose } = props
+  const isBlocked = isNativeApp()
+
+  useEffect(() => {
+    if (!isBlocked || !isOpen) return
+    showToast('앱에서는 충전 기능을 제공하지 않아요.', TOAST_TYPES.INFO)
+    onClose()
+    // onClose는 렌더마다 바뀔 수 있어 열릴 때만 실행한다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isBlocked, isOpen])
+
+  return isBlocked ? null : <DepositRequestForm {...props} />
+}
 
 /**
  * 무통장 입금 안내 및 충전 신청 모달 (AI 토큰·젤리)
@@ -24,7 +44,7 @@ import { showToast, TOAST_TYPES } from './Toast.jsx'
  *   generationCost?: number,
  * }} props
  */
-export default function TokenDepositRequestModal({
+function DepositRequestForm({
   isOpen,
   onClose,
   purchaseType = SHOP_PURCHASE_TYPES.AI_TOKEN,

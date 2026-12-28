@@ -354,3 +354,18 @@ body[data-theme='excel'] {
     animation: none;
   }
 }
+
+/* 모바일 하단 탭(4rem)이 떠 있는 버튼을 가리지 않도록 위로 올린다 */
+@media (max-width: 767px) {
+  body.has-bottom-tabs .fixed.bottom-6 {
+    bottom: 5.5rem;
+  }
+
+  body.has-bottom-tabs .fixed.bottom-24 {
+    bottom: 10rem;
+  }
+
+  body.has-bottom-tabs .fixed.bottom-40 {
+    bottom: 14rem;
+  }
+}

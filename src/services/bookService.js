@@ -2,6 +2,7 @@
  * 책 검색 및 관리 서비스
  * 교보문고 검색(서버 프록시 /api/book-search)을 활용한 책 검색 및 등록
  */
+import { apiUrl } from '../utils/platform.js'
 import { supabase } from '../config/supabase.js'
 import { getCurrentUserId } from '../utils/authHelper.js'
 
@@ -38,7 +39,7 @@ function mapOpenLibraryDoc(doc) {
  */
 async function searchBooksKyobo(q) {
   try {
-    const response = await fetch(`/api/book-search?q=${encodeURIComponent(q)}`)
+    const response = await fetch(apiUrl(`/api/book-search?q=${encodeURIComponent(q)}`))
     const data = await response.json().catch(() => ({}))
     if (!response.ok) {
       console.warn('[책 검색] 교보문고:', data.error || response.status)

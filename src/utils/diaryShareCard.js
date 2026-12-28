@@ -127,5 +127,5 @@ export async function createDiaryShareCardBlob(imageUrl, options = {}) {
 export async function downloadDiaryShareCard(imageUrl, options = {}) {
   const blob = await createDiaryShareCardBlob(imageUrl, options)
   const safeDate = options.dateString || 'diary'
-  downloadImageBlob(blob, `posily-diary-card-${safeDate}.png`)
+  await downloadImageBlob(blob, `posily-diary-card-${safeDate}.png`)
 }

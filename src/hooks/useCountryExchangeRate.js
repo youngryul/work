@@ -5,6 +5,7 @@ import {
   fetchExchangeRates,
   mapExchangeQuotesByCode,
 } from '../services/exchangeRateService.js'
+import { apiUrl } from '../utils/platform.js'
 
 /**
  * 서버 프록시를 통해 통화 → KRW 환율 조회 (CORS 회피)
@@ -14,7 +15,7 @@ import {
 async function fetchCurrencyToKrwRate(currencyCode) {
   if (!currencyCode || currencyCode === 'KRW') return null
   const response = await fetch(
-    `/api/currency-to-krw?from=${encodeURIComponent(currencyCode)}`,
+    apiUrl(`/api/currency-to-krw?from=${encodeURIComponent(currencyCode)}`),
   )
   if (!response.ok) {
     const body = await response.json().catch(() => null)

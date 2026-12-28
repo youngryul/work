@@ -1,3 +1,5 @@
+import { Browser } from '@capacitor/browser'
+import { isNativeApp } from '../../utils/platform.js'
 import { useState, useEffect, useRef } from 'react'
 import { format, eachMonthOfInterval, parseISO, startOfMonth } from 'date-fns'
 import {
@@ -196,6 +198,16 @@ export default function OfficetelTenantTab({ purchaseId }) {
    * 사업자등록증 열람 — 비공개 파일이라 서명 URL을 발급받아 새 탭으로 연다
    */
   const handleViewLicense = async (tenant) => {
+    if (isNativeApp()) {
+      try {
+        await Browser.open({ url: await getOfficetelDocumentUrl(tenant.business_license_path) })
+      } catch (error) {
+        console.error('사업자등록증 열람 실패:', error)
+        showToast('사업자등록증을 열 수 없습니다.', TOAST_TYPES.ERROR)
+      }
+      return
+    }
+
     // 비동기 호출 뒤 window.open 하면 팝업 차단되므로 창을 먼저 연다
     const win = window.open('', '_blank')
     try {

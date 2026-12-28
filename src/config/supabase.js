@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { isNativeApp } from '../utils/platform.js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -20,7 +21,9 @@ export const supabase = createClient(supabaseUrl || '', supabaseAnonKey || '', {
     redirectTo: appUrl,
     persistSession: true,
     autoRefreshToken: true,
-    detectSessionInUrl: true,
+    // 앱은 링크로 돌아온 인증 코드를 nativeAuthService가 직접 처리한다 (토큰이 주소에 노출되지 않는 PKCE)
+    detectSessionInUrl: !isNativeApp(),
+    flowType: isNativeApp() ? 'pkce' : 'implicit',
     storage: typeof window !== 'undefined' ? window.localStorage : undefined,
     storageKey: 'sb-auth-token',
   },

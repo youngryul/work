@@ -1,6 +1,7 @@
 /**
  * 가계부 Supabase 서비스
  */
+import { apiUrl } from '../utils/platform.js'
 import { supabase } from '../config/supabase.js'
 import { getCurrentUserId } from '../utils/authHelper.js'
 import {
@@ -200,7 +201,7 @@ async function getKrwRateMap() {
     missing.map(async (option) => {
       try {
         const response = await fetch(
-          `/api/currency-to-krw?from=${encodeURIComponent(option.id)}`,
+          apiUrl(`/api/currency-to-krw?from=${encodeURIComponent(option.id)}`),
         )
         if (!response.ok) return
         const data = await response.json()
@@ -948,7 +949,7 @@ export async function getUsdKrwRate() {
   const rateMap = await getKrwRateMap()
   if (rateMap.USD > 0) return rateMap.USD
   try {
-    const response = await fetch('/api/currency-to-krw?from=USD')
+    const response = await fetch(apiUrl('/api/currency-to-krw?from=USD'))
     if (!response.ok) return LEDGER_FALLBACK_KRW_RATES.USD
     const data = await response.json()
     return typeof data?.rate === 'number' ? data.rate : LEDGER_FALLBACK_KRW_RATES.USD
