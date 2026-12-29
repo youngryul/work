@@ -5,9 +5,9 @@ import {
   JELLY_REWARD_DIARY_WRITE,
   JELLY_REWARD_FIVE_YEAR_ANSWER,
   JELLY_REWARD_FIVE_YEAR_ANSWER_OTHER,
-  JELLY_REWARD_HABIT_TRACKER_FIRST_TODAY,
-  JELLY_REWARD_HABIT_TRACKER_OTHER,
   JELLY_REWARD_REASON,
+  JELLY_REWARD_SOBER_OTHER,
+  JELLY_REWARD_SOBER_TODAY,
   JELLY_REWARD_TASK_COMPLETE,
   JELLY_REWARD_RECIPE_CREATE,
   JELLY_REWARD_WEIGHT_GOAL_REACHED,
@@ -157,34 +157,18 @@ export async function awardJellyForFiveYearAnswerOther(questionId, year) {
 }
 
 /**
- * 습관 트래커 날짜별 최초 달성 시 젤리 지급 (트래커·날짜당 1회)
- * @param {string} habitTrackerId
+ * '술 안 마심' 최초 기록 시 젤리 지급 (날짜당 1회)
  * @param {string} date - YYYY-MM-DD
+ * @param {boolean} isToday
  */
-export async function awardJellyForHabitTrackerFirstToday(habitTrackerId, date) {
+export async function awardJellyForSoberDay(date, isToday) {
   const userId = await getCurrentUserId()
-  if (!userId || !habitTrackerId || !date) return null
+  if (!userId || !date) return null
 
   return awardJelly(
-    JELLY_REWARD_HABIT_TRACKER_FIRST_TODAY,
-    JELLY_REWARD_REASON.HABIT_TRACKER_FIRST_TODAY,
-    `habit_tracker:${habitTrackerId}:${date}`,
-  )
-}
-
-/**
- * 습관 트래커 오늘 외 날짜 최초 달성 시 젤리 지급 (트래커·날짜당 1회)
- * @param {string} habitTrackerId
- * @param {string} date - YYYY-MM-DD
- */
-export async function awardJellyForHabitTrackerOther(habitTrackerId, date) {
-  const userId = await getCurrentUserId()
-  if (!userId || !habitTrackerId || !date) return null
-
-  return awardJelly(
-    JELLY_REWARD_HABIT_TRACKER_OTHER,
-    JELLY_REWARD_REASON.HABIT_TRACKER_FIRST_TODAY,
-    `habit_tracker:other:${habitTrackerId}:${date}`,
+    isToday ? JELLY_REWARD_SOBER_TODAY : JELLY_REWARD_SOBER_OTHER,
+    JELLY_REWARD_REASON.SOBER_DAY,
+    `sobriety:${date}`,
   )
 }
 

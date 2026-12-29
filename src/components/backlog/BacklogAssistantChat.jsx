@@ -32,7 +32,7 @@ export default function BacklogAssistantChat({ onTasksCreated }) {
       id: 'welcome',
       role: 'assistant',
       content:
-        '안녕하세요! 백로그·오늘 할일·습관을 분석해 할일을 추천해 드려요. 큰 할일은 「자동 쪼개기」로 실행 가능한 단계로 나눌 수 있어요. 분석 1회마다 AI 토큰이 소모되며, 확인 후 확정하면 백로그에 등록됩니다.',
+        '안녕하세요! 백로그·오늘 할일을 분석해 할일을 추천해 드려요. 큰 할일은 「자동 쪼개기」로 실행 가능한 단계로 나눌 수 있어요. 분석 1회마다 AI 토큰이 소모되며, 확인 후 확정하면 백로그에 등록됩니다.',
     },
   ])
   const [draftSuggestions, setDraftSuggestions] = useState([])

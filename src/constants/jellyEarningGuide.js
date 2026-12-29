@@ -1,8 +1,8 @@
 import {
   JELLY_REWARD_DIARY_WRITE,
   JELLY_REWARD_FIVE_YEAR_ANSWER,
-  JELLY_REWARD_HABIT_TRACKER_FIRST_TODAY,
   JELLY_REWARD_RECIPE_CREATE,
+  JELLY_REWARD_SOBER_TODAY,
   JELLY_REWARD_STUDY_TIMER_PER_10_MIN,
   JELLY_REWARD_TASK_COMPLETE,
   JELLY_REWARD_WEIGHT_GOAL_REACHED,
@@ -54,11 +54,11 @@ export const JELLY_EARNING_GUIDE = [
     amount: JELLY_REWARD_FIVE_YEAR_ANSWER,
   },
   {
-    id: 'habit_tracker',
-    icon: '📌',
-    label: '습관 트래커 달성',
-    description: '오늘 달성 2젤리, 이전 날짜 달성 1젤리 (트래커·날짜당 1회)',
-    amount: JELLY_REWARD_HABIT_TRACKER_FIRST_TODAY,
+    id: 'sobriety',
+    icon: '🚫',
+    label: '금주 체크',
+    description: '술 안 마신 날 기록하면 오늘 2젤리, 지난 날짜 1젤리 (날짜당 1회)',
+    amount: JELLY_REWARD_SOBER_TODAY,
   },
   {
     id: 'recipe',

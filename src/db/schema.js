@@ -907,7 +907,7 @@ export const userPosiliLoadout = pgTable(
 )
 
 /**
- * 습관 트래커 · (화면에서 뺀) 옛 월별 목표 (Drizzle 미관리, SQL 파일로 관리)
+ * (웹 화면에서 뺀) 습관 트래커 · 옛 월별 목표 (Drizzle 미관리, SQL 파일로 관리)
  * - monthly_goals, habit_trackers, habit_tracker_days, user_preferences 는
  *   Supabase에서 직접 만든 테이블이라 이 파일에 정의하지 않는다.
  *   (여기 정의하면 db:push가 기존 테이블을 다시 맞추려 할 수 있음)
@@ -957,6 +957,19 @@ export const weeklyFocus = pgTable('weekly_focus', {
   goalText: text('goal_text'), // 이 행동이 향하는 목표 (선택)
   isCompleted: boolean('is_completed').notNull().default(false),
   completedAt: timestamp('completed_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+})
+
+/**
+ * sobriety_days — 금주 체크 (하루에 한 줄, 줄이 없으면 기록 없음)
+ * UNIQUE (user_id, date), CHECK·RLS 정책은 supabase-sobriety-days.sql 참고
+ */
+export const sobrietyDays = pgTable('sobriety_days', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull(),
+  date: date('date').notNull(),
+  status: text('status').notNull(), // 'sober' | 'drank'
+  memo: text('memo'), // 마신 날의 짧은 메모 (선택)
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 })
 

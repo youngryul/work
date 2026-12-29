@@ -16,11 +16,11 @@ export const JELLY_REWARD_FIVE_YEAR_ANSWER = 3
 /** 오늘 외 날짜 5년 질문 최초 답변 시 젤리 보상 (질문·연도당 1회) */
 export const JELLY_REWARD_FIVE_YEAR_ANSWER_OTHER = 1
 
-/** 습관 트래커 오늘 최초 달성 시 젤리 보상 (트래커·날짜당 1회) */
-export const JELLY_REWARD_HABIT_TRACKER_FIRST_TODAY = 2
+/** 오늘 '술 안 마심' 기록 시 젤리 보상 (날짜당 1회) */
+export const JELLY_REWARD_SOBER_TODAY = 2
 
-/** 습관 트래커 오늘 외 날짜 최초 달성 시 젤리 보상 (트래커·날짜당 1회) */
-export const JELLY_REWARD_HABIT_TRACKER_OTHER = 1
+/** 지난 날짜 '술 안 마심' 기록 시 젤리 보상 (날짜당 1회) */
+export const JELLY_REWARD_SOBER_OTHER = 1
 
 /** 레시피 최초 등록 시 젤리 보상 (레시피당 1회) */
 export const JELLY_REWARD_RECIPE_CREATE = 5
@@ -48,7 +48,8 @@ export const JELLY_REWARD_REASON = {
   WEIGHT_RECORD: 'weight_record',
   WEIGHT_GOAL_REACHED: 'weight_goal_reached',
   FIVE_YEAR_ANSWER: 'five_year_answer',
-  HABIT_TRACKER_FIRST_TODAY: 'habit_tracker_first_today',
+  // DB 함수가 허용하고 농장 여행 보너스에도 쓰는 값이라 습관 트래커 때 이름을 그대로 쓴다
+  SOBER_DAY: 'habit_tracker_first_today',
   RECIPE_CREATE: 'recipe_create',
   STUDY_TIMER: 'study_timer',
 }

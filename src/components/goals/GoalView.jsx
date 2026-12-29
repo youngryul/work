@@ -1,6 +1,6 @@
 /**
  * 목표 화면
- * 이번 주 한 가지 → 목표 계획 → 주간 기록·통계 → 습관 순서로 보여준다.
+ * 이번 주 한 가지 → 목표 계획 → 주간 기록·통계 → 금주 순서로 보여준다.
  */
 import { useCallback, useEffect, useState } from 'react'
 import { GOAL_PLANS_CHANGED_EVENT, getGoalPlans } from '../../services/goalPlanService.js'
@@ -8,7 +8,7 @@ import { WEEKLY_FOCUS_CHANGED_EVENT, getWeeklyFocusHistory } from '../../service
 import WeeklyFocusCard from '../today/WeeklyFocusCard.jsx'
 import ViewPageTitle from '../ViewPageTitle.jsx'
 import GoalPlanSection from './GoalPlanSection.jsx'
-import HabitSection from './HabitSection.jsx'
+import SobrietySection from './SobrietySection.jsx'
 import WeeklyFocusRecords from './WeeklyFocusRecords.jsx'
 
 /**
@@ -55,7 +55,7 @@ export default function GoalView() {
       <WeeklyFocusCard />
       {plans.items && <GoalPlanSection plans={plans.items} />}
       {history.items && <WeeklyFocusRecords items={history.items} />}
-      <HabitSection />
+      <SobrietySection />
     </div>
   )
 }

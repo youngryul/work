@@ -13,7 +13,6 @@ import {
   consumeTokensForBacklogAssistant,
 } from './aiTokenService.js'
 import { getCategories, getDefaultCategory } from './categoryService.js'
-import { getHabitTrackers } from './goalService.js'
 import {
   createTask,
   getBacklogTasks,
@@ -44,7 +43,6 @@ import {
  * @property {Array<{ title: string, category: string, memo: string | null, completedAt: string }>} yesterdayCompleted
  * @property {Array<{ title: string, category: string, memo: string | null, completedAt: string }>} todayCompleted
  * @property {Array<{ title: string, category: string, completedDates: string[] }>} recentCompletedPatterns
- * @property {Array<{ title: string, completedDays: number, daysInMonth: number }>} habits
  */
 
 /**
@@ -135,7 +133,6 @@ export async function buildBacklogAssistantContext() {
   const now = new Date()
   const year = now.getFullYear()
   const month = now.getMonth() + 1
-  const daysInMonth = new Date(year, month, 0).getDate()
 
   const todayString = getDateStringWithOffset(0)
   const yesterdayString = getDateStringWithOffset(-1)
@@ -146,7 +143,6 @@ export async function buildBacklogAssistantContext() {
     backlog,
     todayTasks,
     completedByMonth,
-    habits,
     yesterdayCompleted,
     todayCompleted,
   ] = await Promise.all([
@@ -155,7 +151,6 @@ export async function buildBacklogAssistantContext() {
     getBacklogTasks(),
     getTodayTasks(),
     getCompletedTasksByMonth(year, month),
-    getHabitTrackers(year, month),
     getCompletedTasksByDate(yesterdayString),
     getCompletedTasksByDate(todayString),
   ])
@@ -182,11 +177,6 @@ export async function buildBacklogAssistantContext() {
     yesterdayCompleted: mapCompletedTasksForContext(yesterdayCompleted),
     todayCompleted: mapCompletedTasksForContext(todayCompleted),
     recentCompletedPatterns: summarizeCompletedPatterns(recentCompleted),
-    habits: habits.map((tracker) => ({
-      title: tracker.title,
-      completedDays: (tracker.days || []).filter((day) => day.isCompleted).length,
-      daysInMonth,
-    })),
   }
 }
 
@@ -623,16 +613,6 @@ function buildContextPrompt(context) {
           .join('\n')
       : '(이번 달 완료 기록 없음)'
 
-  const habitsText =
-    context.habits.length > 0
-      ? context.habits
-          .map(
-            (habit) =>
-              `- ${habit.title}: ${habit.completedDays}/${habit.daysInMonth}일 달성`,
-          )
-          .join('\n')
-      : '(등록된 습관 없음)'
-
   return `오늘 날짜: ${context.todayString}
 어제 날짜: ${context.yesterdayString}
 사용 가능 카테고리: ${context.categories.join(', ')}
@@ -657,10 +637,7 @@ ${todayText}
 ${largeTasksText}
 
 [이번 달 완료 패턴]
-${completedText}
-
-[이번 달 습관 트래커]
-${habitsText}`
+${completedText}`
 }
 
 /**

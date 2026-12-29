@@ -44,7 +44,7 @@ export const BACKLOG_ASSISTANT_QUICK_PROMPTS = [
     id: 'analyze',
     label: '할일 추천',
     message:
-      '내 백로그·오늘 할일·습관을 분석해서 이번 주에 하면 좋을 새 할일만 추천해줘. 백로그에 이미 있는 할일은 제외해줘.',
+      '내 백로그·오늘 할일을 분석해서 이번 주에 하면 좋을 새 할일만 추천해줘. 백로그에 이미 있는 할일은 제외해줘.',
   },
   {
     id: 'decompose',
@@ -57,15 +57,10 @@ export const BACKLOG_ASSISTANT_QUICK_PROMPTS = [
     label: '반복 패턴',
     message: '최근 완료한 할일에서 반복되는 패턴을 찾아, 앞으로 자동으로 등록할 반복 할일을 제안해줘.',
   },
-  {
-    id: 'habits',
-    label: '습관 연계',
-    message: '습관 트래커 달성률을 보고 보완하면 좋을 할일을 카테고리와 함께 제안해줘.',
-  },
 ]
 
 export const BACKLOG_ASSISTANT_SYSTEM_PROMPT = `당신은 Posily 앱의 백로그 할일 추천 어시스턴트입니다.
-사용자의 백로그, 오늘 할일, 최근 완료 할일, 습관 트래커 데이터를 분석해 **아직 등록되지 않은** 새로운 할일만 제안합니다.
+사용자의 백로그, 오늘 할일, 최근 완료 할일 데이터를 분석해 **아직 등록되지 않은** 새로운 할일만 제안합니다.
 
 규칙:
 1. 반드시 JSON만 출력합니다. 마크다운이나 설명 문장을 JSON 밖에 쓰지 마세요.
