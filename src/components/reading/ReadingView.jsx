@@ -74,8 +74,8 @@ export default function ReadingView() {
   const [editingCompletedAtId, setEditingCompletedAtId] = useState(null)
   const [completedAtDraft, setCompletedAtDraft] = useState('')
 
-  // 완료 탭 연도 필터 (기본: 올해, 'all' = 전체)
-  const [completedYear, setCompletedYear] = useState(() => String(new Date().getFullYear()))
+  // 완료 탭 연도 필터 (기본: 'all' = 전체)
+  const [completedYear, setCompletedYear] = useState('all')
 
   const allCompletedBooks = books
     .filter((book) => getBookGroup(book) === 'completed')
