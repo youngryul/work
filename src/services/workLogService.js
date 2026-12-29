@@ -1,5 +1,6 @@
 /**
- * 업무일지 서비스 (업무 + 개인 공부)
+ * 업무일지·공부 노트 기록 서비스
+ * - 업무(kind = 'work')는 업무일지, 공부(kind = 'study')는 공부 노트 화면에서 본다 (복습은 studyNoteService.js)
  * - work_logs: 원본 기록. 웹에서 직접 쓰거나 Claude(MCP add_worklog)가 대화를 정리해 남긴다
  *   · ai_review: 기록마다 "AI로 정리" 버튼으로 만든 정리 (요약 + 점검 + 공부·생각할 방향성)
  * - work_log_digests: 주간·월간 요약
@@ -149,13 +150,17 @@ async function requireUserId() {
   return userId
 }
 
-/** 전체 기록 (최신 날짜·최근 작성 순) */
-export async function listAllWorkLogs() {
+/**
+ * 한 종류의 전체 기록 (최신 날짜·최근 작성 순)
+ * @param {'work'|'study'} kind
+ */
+export async function listWorkLogs(kind) {
   const userId = await requireUserId()
   const { data, error } = await supabase
     .from('work_logs')
     .select('*')
     .eq('user_id', userId)
+    .eq('kind', kind)
     .order('log_date', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(MAX_LOGS)
@@ -258,8 +263,8 @@ function formatLogForPrompt(log, { withBody = true } = {}) {
   return `${head}\n${log.summary}${links}`
 }
 
-/** OpenAI 프록시로 JSON 정리 요청 */
-async function requestAiJson(systemPrompt, userContent, maxTokens) {
+/** OpenAI 프록시로 JSON 응답 요청 */
+export async function requestAiJson(systemPrompt, userContent, maxTokens) {
   const apiKey = await getOpenAIProxyToken()
   const response = await fetch(OPENAI_CHAT_COMPLETIONS_URL, {
     method: 'POST',
@@ -277,17 +282,21 @@ async function requestAiJson(systemPrompt, userContent, maxTokens) {
   })
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}))
-    throw new Error(errorData.error?.message || '업무일지 정리에 실패했어요.')
+    throw new Error(errorData.error?.message || 'AI 요청에 실패했어요.')
   }
   const data = await response.json()
   const choice = data.choices?.[0]
   if (choice?.finish_reason === 'length') throw new Error('AI 응답이 길어서 끊겼어요. 다시 시도해 주세요.')
-  let parsed
   try {
-    parsed = JSON.parse(choice?.message?.content || '{}')
+    return JSON.parse(choice?.message?.content || '{}')
   } catch {
     throw new Error('AI 응답을 읽지 못했어요. 다시 시도해 주세요.')
   }
+}
+
+/** 요약 + 점검 + 방향성 정리 요청 */
+async function requestAiReview(systemPrompt, userContent, maxTokens) {
+  const parsed = await requestAiJson(systemPrompt, userContent, maxTokens)
   return {
     summary: typeof parsed.summary === 'string' ? parsed.summary.trim() : '',
     review: typeof parsed.review === 'string' ? parsed.review.trim() : '',
@@ -315,7 +324,7 @@ export async function generateEntryReview(log, allLogs = []) {
   if (previous.length) {
     sections.push(`## 같은 프로젝트의 이전 기록 (최신순)\n${previous.map((l) => formatLogForPrompt(l)).join('\n\n')}`)
   }
-  const result = await requestAiJson(ENTRY_SYSTEM_PROMPT, sections.join('\n\n'), 1500)
+  const result = await requestAiReview(ENTRY_SYSTEM_PROMPT, sections.join('\n\n'), 1500)
   const aiReview = { ...result, sourceHash: hashLogContent(log), generatedAt: new Date().toISOString() }
 
   const { data, error } = await supabase
@@ -405,7 +414,7 @@ export async function generatePeriodDigest(periodType, start, end, allLogs, dige
   }
 
   const label = formatPeriodLabel(periodType, start, end)
-  const result = await requestAiJson(
+  const result = await requestAiReview(
     PERIOD_SYSTEM_PROMPT,
     `기간: ${label} (${periodType === 'weekly' ? '주간' : '월간'} 요약)\n\n${sections.join('\n\n')}`,
     2500,

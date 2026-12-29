@@ -3,10 +3,12 @@ import MarkdownEditor from '../MarkdownEditor.jsx'
 import { WORK_LOG_KINDS, WORK_LOG_TEMPLATE } from '../../services/workLogService.js'
 
 /**
- * 업무일지 기록 작성·수정 모달
+ * 업무일지·공부 노트 기록 작성·수정 모달
  * @param {{
  *   initial: Object | null,      // 수정할 기록 (없으면 새 기록)
  *   defaultDate: string,         // 새 기록 날짜
+ *   defaultKind?: 'work'|'study', // 새 기록 종류
+ *   deleteNotice?: string,       // 삭제 확인 때 보일 안내
  *   defaultProject?: string,     // 새 기록 프로젝트 (프로젝트별 탭에서 추가할 때)
  *   projectOptions?: string[],   // 자동완성용 기존 프로젝트 이름
  *   onSave: (input: Object) => Promise<void>,
@@ -17,6 +19,8 @@ import { WORK_LOG_KINDS, WORK_LOG_TEMPLATE } from '../../services/workLogService
 export default function WorkLogEntryModal({
   initial,
   defaultDate,
+  defaultKind = 'work',
+  deleteNotice,
   defaultProject = '',
   projectOptions = [],
   onSave,
@@ -24,7 +28,7 @@ export default function WorkLogEntryModal({
   onClose,
 }) {
   const [logDate, setLogDate] = useState(initial?.logDate ?? defaultDate)
-  const [kind, setKind] = useState(initial?.kind ?? 'work')
+  const [kind, setKind] = useState(initial?.kind ?? defaultKind)
   const [title, setTitle] = useState(initial?.title ?? '')
   const [project, setProject] = useState(initial?.project ?? defaultProject)
   const [summary, setSummary] = useState(initial?.summary ?? WORK_LOG_TEMPLATE)
@@ -176,7 +180,7 @@ export default function WorkLogEntryModal({
                 삭제
               </button>
             ))}
-          <div className="flex-1" />
+          <p className="flex-1 text-xs text-red-500">{confirmDelete && deleteNotice}</p>
           <button
             type="button"
             onClick={onClose}

@@ -39,6 +39,8 @@ import {
   fetchYearEndReviewStats,
 } from './services/yearEndReviewService.js'
 import { listenNativeNavigation } from './services/iosNativeService.js'
+import { listenStudyReminder } from './services/appReminderService.js'
+import { addReviewTaskWithToast } from './utils/addReviewTask.js'
 import { isIosApp } from './utils/platform.js'
 import { useNotifications } from './hooks/useNotifications.js'
 import { isFirstDayOfMonth, getLastMonthInfo } from './utils/summaryReminder.js'
@@ -68,6 +70,7 @@ const CalendarView = lazy(() => import('./components/CalendarView.jsx'))
 const AnnualReviewView = lazy(() => import('./components/AnnualReviewView.jsx'))
 const RecordMainView = lazy(() => import('./components/RecordMainView.jsx'))
 const WorkLogView = lazy(() => import('./components/worklog/WorkLogView.jsx'))
+const StudyNotesView = lazy(() => import('./components/study/StudyNotesView.jsx'))
 const RecordForm = lazy(() => import('./components/RecordForm.jsx'))
 const GoalView = lazy(() => import('./components/goals/GoalView.jsx'))
 const BucketlistView = lazy(() => import('./components/bucketlist/BucketlistView.jsx'))
@@ -378,6 +381,15 @@ function AppContent() {
     return listenNativeNavigation(({ view, add }) => {
       setCurrentView(view)
       if (add) setShouldFocusBacklogInput(true)
+    })
+  }, [userId, loading])
+
+  // 휴대폰 복습 알림을 누르면 오늘 화면을 열고, 알림의 등록 버튼이면 오늘 할 일로도 등록한다
+  useEffect(() => {
+    if (!userId || loading) return undefined
+    return listenStudyReminder(({ addTask }) => {
+      setCurrentView('today')
+      if (addTask) addReviewTaskWithToast()
     })
   }, [userId, loading])
 
@@ -707,6 +719,7 @@ function AppContent() {
         {currentView === 'my-page' && <MyPageView />}
         {currentView === 'review' && <AnnualReviewView />}
         {currentView === 'work-log' && <WorkLogView />}
+        {currentView === 'study-notes' && <StudyNotesView />}
         {currentView === 'records' && (
           <>
             {recordView === 'main' && (

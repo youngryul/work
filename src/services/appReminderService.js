@@ -1,5 +1,11 @@
 import { LocalNotifications } from '@capacitor/local-notifications'
-import { APP_REMINDERS, APP_REMINDER_STORAGE_KEY } from '../constants/nativeApp.js'
+import {
+  ADD_REVIEW_TASK_ACTION_ID,
+  APP_REMINDERS,
+  APP_REMINDER_ACTION_TYPES,
+  APP_REMINDER_STORAGE_KEY,
+} from '../constants/nativeApp.js'
+import { isNativeApp } from '../utils/platform.js'
 
 /**
  * @typedef {Record<string, { enabled: boolean, time: string }>} AppReminderSettings
@@ -44,12 +50,31 @@ export async function saveAppReminderSettings(settings) {
 
   if (enabled.length > 0) {
     await LocalNotifications.schedule({
-      notifications: enabled.map(({ key, notificationId, title, body }) => {
+      notifications: enabled.map(({ key, notificationId, title, body, actionTypeId }) => {
         const [hour, minute] = settings[key].time.split(':').map(Number)
-        return { id: notificationId, title, body, schedule: { on: { hour, minute } } }
+        return { id: notificationId, title, body, actionTypeId, schedule: { on: { hour, minute } } }
       }),
     })
   }
 
   localStorage.setItem(APP_REMINDER_STORAGE_KEY, JSON.stringify(settings))
+}
+
+/**
+ * 복습 알림을 누른 것을 감시한다. (앱이 꺼져 있을 때 누른 것도 앱이 켜진 뒤 전달된다)
+ * @param {(request: { addTask: boolean }) => void} onOpen - addTask: '오늘 할 일로 등록' 버튼을 눌렀는지
+ * @returns {() => void} 해제 함수
+ */
+export function listenStudyReminder(onOpen) {
+  if (!isNativeApp()) return () => {}
+  const studyId = APP_REMINDERS.find(({ key }) => key === 'study').notificationId
+  LocalNotifications.registerActionTypes({ types: APP_REMINDER_ACTION_TYPES }).catch((error) => {
+    console.error('알림 버튼 등록 오류:', error)
+  })
+  const listener = LocalNotifications.addListener('localNotificationActionPerformed', ({ actionId, notification }) => {
+    if (notification.id === studyId) onOpen({ addTask: actionId === ADD_REVIEW_TASK_ACTION_ID })
+  })
+  return () => {
+    listener.then((handle) => handle.remove())
+  }
 }

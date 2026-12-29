@@ -124,6 +124,7 @@ export const ROLE_MENU_CONFIG_GROUPS = [
     menuIds: [
       'memos',
       'work-log',
+      'study-notes',
       'records',
       'notebooks',
       'habit-tracker',

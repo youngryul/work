@@ -28,5 +28,23 @@ export const APP_REMINDERS = [
     body: '포실이와 함께 일기를 남겨 보세요.',
     defaultTime: '21:00',
   },
+  {
+    key: 'study',
+    notificationId: 1003,
+    label: '복습 알림',
+    title: '공부한 것을 떠올려 볼까요?',
+    body: '하루를 시작하기 전에 복습 질문에 답해 보세요.',
+    defaultTime: '08:30',
+    actionTypeId: 'STUDY_REVIEW',
+  },
+]
+/** 복습 알림에 붙는 '오늘 할 일로 등록' 버튼 */
+export const ADD_REVIEW_TASK_ACTION_ID = 'add-review-task'
+export const APP_REMINDER_ACTION_TYPES = [
+  {
+    id: 'STUDY_REVIEW',
+    // foreground: 앱이 열려야 할 일을 저장할 수 있다 (iOS)
+    actions: [{ id: ADD_REVIEW_TASK_ACTION_ID, title: '오늘 할 일로 등록', foreground: true }],
+  },
 ]
 export const APP_REMINDER_STORAGE_KEY = 'appReminderSettings'

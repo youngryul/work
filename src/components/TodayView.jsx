@@ -17,6 +17,7 @@ import { showToast, TOAST_TYPES } from './Toast.jsx'
 import ViewPageTitle from './ViewPageTitle.jsx'
 import DiaryMemoryCard from './DiaryMemoryCard.jsx'
 import WeeklyFocusCard from './today/WeeklyFocusCard.jsx'
+import StudyReviewCard from './study/StudyReviewCard.jsx'
 import TimeSlotSection from './today/TimeSlotSection.jsx'
 import TimeSlotCleanupBanner from './today/TimeSlotCleanupBanner.jsx'
 import TodayOverloadBanner from './today/TodayOverloadBanner.jsx'
@@ -896,6 +897,9 @@ export default function TodayView({ appTheme = APP_THEMES.POSILY }) {
 
         {/* 이번 주 한 가지 */}
         <WeeklyFocusCard className="mb-6" />
+
+        {/* 오늘 복습할 질문 (있을 때만) */}
+        <StudyReviewCard autoPrepare className="mb-6" />
 
         {/* 1년 전 오늘 일기 (있을 때만) */}
         <DiaryMemoryCard />

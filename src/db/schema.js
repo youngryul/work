@@ -1025,6 +1025,7 @@ export const workLogs = pgTable('work_logs', {
   tags: text('tags').array().notNull().default([]),
   project: text('project'), // 프로젝트(업무 묶음) 이름, 없으면 null (supabase-work-logs-project.sql)
   aiReview: jsonb('ai_review'), // 기록별 AI 정리 { summary, review, suggestions, sourceHash, generatedAt } (supabase-work-logs-ai-review.sql)
+  reviewPreparedAt: timestamp('review_prepared_at', { withTimezone: true }), // 복습 질문 자동 생성 시각 (supabase-study-reviews.sql)
   source: text('source').notNull().default('web'), // 'web' | 'claude_ai' | 'claude_code'
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
@@ -1055,5 +1056,45 @@ export const workLogDigests = pgTable(
       t.periodType,
       t.periodStart,
     ),
+  }),
+)
+
+/**
+ * study_cards — 공부 기록마다 만든 복습 질문과 다음 복습일
+ * RLS·CHECK·인덱스는 supabase-study-reviews.sql 참고
+ */
+export const studyCards = pgTable('study_cards', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull(),
+  logId: uuid('log_id')
+    .notNull()
+    .references(() => workLogs.id, { onDelete: 'cascade' }),
+  question: text('question').notNull(),
+  step: smallint('step').notNull().default(0), // 0~4 → 1·3·7·16·35일 간격
+  dueDate: date('due_date').notNull(),
+  isPaused: boolean('is_paused').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+})
+
+/**
+ * study_reviews — 복습할 때마다 쓴 답 (질문마다 하루 한 번, 날짜별로 쌓는다)
+ * RLS·CHECK·인덱스는 supabase-study-reviews.sql 참고
+ */
+export const studyReviews = pgTable(
+  'study_reviews',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id').notNull(),
+    cardId: uuid('card_id')
+      .notNull()
+      .references(() => studyCards.id, { onDelete: 'cascade' }),
+    reviewedOn: date('reviewed_on').notNull(),
+    promptType: text('prompt_type').notNull(), // 'recall' | 'improve' | 'apply' | 'limit'
+    answer: text('answer').notNull().default(''),
+    result: text('result').notNull(), // 'good' | 'fuzzy' | 'forgot'
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({
+    cardDayUnique: unique('study_reviews_card_id_reviewed_on_key').on(t.cardId, t.reviewedOn),
   }),
 )

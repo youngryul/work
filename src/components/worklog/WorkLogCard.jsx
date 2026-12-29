@@ -8,11 +8,13 @@ import { WORK_LOG_KINDS, WORK_LOG_SOURCES, formatDayLabel, hashLogContent } from
  * @param {{
  *   log: Object,
  *   showDate?: boolean,                 // 프로젝트별 보기처럼 날짜가 섞일 때 날짜 표시
- *   showProject?: boolean,              // 날짜별 보기에서 프로젝트 배지 표시
+ *   showProject?: boolean,              // 주별 보기에서 프로젝트 배지 표시
  *   generating: boolean,                // 이 기록을 정리하는 중인지
  *   onGenerate: () => void,
  *   onEdit: () => void,
  *   onProjectClick?: (project: string) => void,
+ *   statusText?: string,                // 제목 아래에 덧붙일 상태 (공부 노트의 복습 일정)
+ *   children?: import('react').ReactNode, // 펼쳤을 때 본문 아래에 보일 내용 (공부 노트의 복습 질문)
  * }} props
  */
 export default function WorkLogCard({
@@ -23,6 +25,8 @@ export default function WorkLogCard({
   onGenerate,
   onEdit,
   onProjectClick,
+  statusText,
+  children,
 }) {
   const [open, setOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
@@ -45,7 +49,7 @@ export default function WorkLogCard({
         <span className={`shrink-0 text-xs px-2 py-0.5 rounded-full border ${kind.badge}`}>
           {kind.icon} {kind.label}
         </span>
-        <button type="button" onClick={() => setOpen((v) => !v)} className="flex-1 text-left">
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex-1 text-left">
           <h3 className="font-semibold text-gray-800 leading-snug">{log.title}</h3>
         </button>
         <button
@@ -76,6 +80,7 @@ export default function WorkLogCard({
             📁 {log.project}
           </button>
         )}
+        {statusText && <span className="text-emerald-700">{statusText}</span>}
         <span>{WORK_LOG_SOURCES[log.source] ?? log.source}</span>
         {log.tags.map((t) => (
           <span key={t} className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">
@@ -98,6 +103,7 @@ export default function WorkLogCard({
               ))}
             </ul>
           )}
+          {children}
         </div>
       )}
 
