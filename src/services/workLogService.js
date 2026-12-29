@@ -2,9 +2,8 @@
  * 업무일지·공부 노트 기록 서비스
  * - 업무(kind = 'work')는 업무일지, 공부(kind = 'study')는 공부 노트 화면에서 본다 (복습은 studyNoteService.js)
  * - work_logs: 원본 기록. 웹에서 직접 쓰거나 Claude(MCP add_worklog)가 대화를 정리해 남긴다
- *   · ai_review: 기록마다 "AI로 정리" 버튼으로 만든 정리 (요약 + 점검 + 공부·생각할 방향성)
  * - work_log_digests: 주간·월간 요약
- * 테이블·RLS: supabase-work-logs.sql, supabase-work-logs-project.sql, supabase-work-logs-ai-review.sql
+ * 테이블·RLS: supabase-work-logs.sql, supabase-work-logs-project.sql
  */
 import { supabase } from '../config/supabase.js'
 import { getCurrentUserId } from '../utils/authHelper.js'
@@ -99,14 +98,6 @@ export function formatDayLabel(key) {
 
 // ===== 원본 기록 =====
 
-/** 기록 내용 해시 — AI 정리 뒤 내용이 바뀌었는지 비교용 (암호용 아님) */
-export function hashLogContent(log) {
-  const text = `${log.kind}|${log.project || ''}|${log.title}|${log.summary}`
-  let h = 5381
-  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0
-  return String(h >>> 0)
-}
-
 function normalizeSuggestions(list) {
   return (Array.isArray(list) ? list : [])
     .filter((s) => s && typeof s.title === 'string' && s.title.trim())
@@ -119,7 +110,6 @@ function normalizeSuggestions(list) {
 }
 
 function normalizeLog(row) {
-  const ai = row.ai_review
   return {
     id: row.id,
     logDate: row.log_date,
@@ -130,15 +120,6 @@ function normalizeLog(row) {
     tags: Array.isArray(row.tags) ? row.tags : [],
     project: row.project || null,
     source: row.source,
-    aiReview: ai
-      ? {
-          summary: ai.summary || '',
-          review: ai.review || '',
-          suggestions: normalizeSuggestions(ai.suggestions),
-          sourceHash: ai.sourceHash || '',
-          generatedAt: ai.generatedAt || null,
-        }
-      : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -234,21 +215,12 @@ const JSON_SHAPE = `{
   ]
 }`
 
-const ENTRY_SYSTEM_PROMPT = `당신은 사용자의 업무일지를 정리해 주는 성장 코치입니다.
-사용자는 회사 업무(work)와 개인적으로 공부한 것(study)을 함께 기록합니다. 기록은 주로 Claude와 나눈 대화를 정리한 것입니다.
-기록 하나를 읽고 아래 JSON 하나만 출력합니다. summary 는 이 기록의 핵심을 3~5개 불릿으로 정리한 마크다운입니다.
-같은 프로젝트의 이전 기록이 주어지면 흐름을 이어서 보고, 지난번 '다음 할 일'이 이번에 이어졌는지 review 에서 짚어 줍니다.
-
-${JSON_SHAPE}
-
-${COMMON_RULES}`
-
 const PERIOD_SYSTEM_PROMPT = `당신은 사용자의 업무일지를 정리해 주는 성장 코치입니다.
 사용자는 회사 업무(work)와 개인적으로 공부한 것(study)을 함께 기록합니다.
 주어진 기간의 기록을 읽고 아래 JSON 하나만 출력합니다.
 summary 는 '### 💼 업무'와 '### 📚 공부' 소제목 아래에 핵심만 불릿으로 쓴 마크다운입니다. 프로젝트가 있으면 불릿 앞에 **[프로젝트]** 를 붙여 묶고,
 무엇이 진행되고 무엇이 끝났는지 흐름이 보이게 씁니다. 기록이 없는 쪽 소제목은 생략합니다.
-기록별 정리나 주간 요약이 주어지면 그 흐름을 이어서 보고, 이미 제안된 공부를 했는지도 확인합니다.
+주간 요약이 주어지면 그 흐름을 이어서 보고, 이미 제안된 공부를 했는지도 확인합니다.
 
 ${JSON_SHAPE}
 
@@ -304,40 +276,6 @@ async function requestAiReview(systemPrompt, userContent, maxTokens) {
   }
 }
 
-// ===== 기록별 AI 정리 =====
-
-/**
- * 기록 하나를 AI로 정리하고 그 기록에 저장
- * @param {Object} log - 정리할 기록
- * @param {Object[]} allLogs - 전체 기록 (같은 프로젝트 이전 기록을 맥락으로 넣는다)
- * @returns {Promise<Object>} ai_review 가 채워진 기록
- */
-export async function generateEntryReview(log, allLogs = []) {
-  const userId = await requireUserId()
-  const previous = log.project
-    ? allLogs
-        .filter((l) => l.id !== log.id && l.project === log.project && l.logDate <= log.logDate)
-        .slice(0, 5)
-    : []
-
-  const sections = [`## 정리할 기록\n${formatLogForPrompt(log)}`]
-  if (previous.length) {
-    sections.push(`## 같은 프로젝트의 이전 기록 (최신순)\n${previous.map((l) => formatLogForPrompt(l)).join('\n\n')}`)
-  }
-  const result = await requestAiReview(ENTRY_SYSTEM_PROMPT, sections.join('\n\n'), 1500)
-  const aiReview = { ...result, sourceHash: hashLogContent(log), generatedAt: new Date().toISOString() }
-
-  const { data, error } = await supabase
-    .from('work_logs')
-    .update({ ai_review: aiReview })
-    .eq('id', log.id)
-    .eq('user_id', userId)
-    .select()
-    .single()
-  if (error) throw error
-  return normalizeLog(data)
-}
-
 // ===== 주간·월간 요약 =====
 
 function normalizeDigest(row) {
@@ -374,7 +312,7 @@ export async function listPeriodDigests() {
 
 /**
  * 주간·월간 요약 만들기 (만들고 바로 저장)
- * - 주간: 그 주 기록 본문 + 기록별 AI 정리 요약
+ * - 주간: 그 주 기록 본문
  * - 월간: 그 달 기록 제목 + 그 달과 겹치는 주간 요약
  * @param {'weekly'|'monthly'} periodType
  * @param {string} start
@@ -403,14 +341,6 @@ export async function generatePeriodDigest(periodType, start, end, allLogs, dige
     }
   } else {
     sections.push(`## 기록 ${logs.length}건\n${logs.map((l) => formatLogForPrompt(l)).join('\n\n')}`)
-    const reviewed = logs.filter((l) => l.aiReview?.suggestions?.length)
-    if (reviewed.length) {
-      sections.push(
-        `## 기록별 정리에서 제안했던 것\n${reviewed
-          .map((l) => `- ${l.title}: ${l.aiReview.suggestions.map((s) => s.title).join(' / ')}`)
-          .join('\n')}`,
-      )
-    }
   }
 
   const label = formatPeriodLabel(periodType, start, end)

@@ -1024,7 +1024,7 @@ export const workLogs = pgTable('work_logs', {
   links: jsonb('links').notNull().default([]), // [{ label, url }]
   tags: text('tags').array().notNull().default([]),
   project: text('project'), // 프로젝트(업무 묶음) 이름, 없으면 null (supabase-work-logs-project.sql)
-  aiReview: jsonb('ai_review'), // 기록별 AI 정리 { summary, review, suggestions, sourceHash, generatedAt } (supabase-work-logs-ai-review.sql)
+  aiReview: jsonb('ai_review'), // 예전 기록별 AI 정리. 지금은 쓰지 않고 데이터만 보존 (supabase-work-logs-ai-review.sql)
   reviewPreparedAt: timestamp('review_prepared_at', { withTimezone: true }), // 복습 질문 자동 생성 시각 (supabase-study-reviews.sql)
   source: text('source').notNull().default('web'), // 'web' | 'claude_ai' | 'claude_code'
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

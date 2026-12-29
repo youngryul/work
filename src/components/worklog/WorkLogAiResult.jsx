@@ -4,11 +4,10 @@ import { SUGGESTION_TYPES, addSuggestionToBacklog } from '../../services/workLog
 import { showToast, TOAST_TYPES } from '../Toast.jsx'
 
 /**
- * AI 정리 결과 — 요약 / 점검 / 방향성(제안 → 백로그 보내기)
- * 기록별 정리와 주간·월간 요약에서 함께 쓴다.
+ * 주간·월간 AI 요약 결과 — 요약 / 점검 / 방향성(제안 → 백로그 보내기)
  * @param {{
  *   result: { summary: string, review: string, suggestions: Array<{ type: string, title: string, reason: string }> },
- *   sourceLabel: string,     // 백로그 메모에 남길 출처 (예: '12월 15일 VOC 재현 AI 설계 정리')
+ *   sourceLabel: string,     // 백로그 메모에 남길 출처 (예: '2026년 12월 월간 요약')
  * }} props
  */
 export default function WorkLogAiResult({ result, sourceLabel }) {

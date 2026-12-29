@@ -11,7 +11,6 @@ import {
   digestKey,
   formatDayLabel,
   formatPeriodLabel,
-  generateEntryReview,
   generatePeriodDigest,
   getPeriodRange,
   listPeriodDigests,
@@ -41,15 +40,13 @@ function toggleInSet(set, value, on) {
  * 업무일지 — 업무 기록만 본다 (공부 기록은 공부 노트 화면)
  * - 주별: 주마다 패널을 나누고 이번 주만 펼쳐 둔다. 월·주 헤더에서 월간·주간 요약을 바로 만든다
  * - 프로젝트별: 프로젝트마다 묶어서 본다
- * - 기록마다 "AI로 정리" 버튼 (요약 + 점검 + 공부·생각할 방향성)
  */
 export default function WorkLogView() {
   const [groupMode, setGroupMode] = useState(() => localStorage.getItem(GROUP_STORAGE_KEY) || 'date')
   const [logs, setLogs] = useState([])
   const [digests, setDigests] = useState(() => new Map())
   const [loading, setLoading] = useState(true)
-  // 진행 중인 AI 작업: 기록 id / 요약 키
-  const [generatingLogIds, setGeneratingLogIds] = useState(() => new Set())
+  // 만드는 중인 요약 (digestKey)
   const [generatingPeriods, setGeneratingPeriods] = useState(() => new Set())
   // 펼친 요약 패널 (digestKey)
   const [openSummaries, setOpenSummaries] = useState(() => new Set())
@@ -100,18 +97,6 @@ export default function WorkLogView() {
   }, [focusProject, groupMode])
 
   // ===== AI =====
-
-  const handleEntryReview = async (log) => {
-    setGeneratingLogIds((prev) => toggleInSet(prev, log.id, true))
-    try {
-      const updated = await generateEntryReview(log, logs)
-      setLogs((prev) => prev.map((l) => (l.id === updated.id ? updated : l)))
-    } catch (e) {
-      showToast(e.message || 'AI 정리에 실패했어요.', TOAST_TYPES.ERROR)
-    } finally {
-      setGeneratingLogIds((prev) => toggleInSet(prev, log.id, false))
-    }
-  }
 
   const handlePeriodDigest = async (periodType, start, end) => {
     const key = digestKey(periodType, start)
@@ -189,8 +174,6 @@ export default function WorkLogView() {
       log={log}
       showDate={showDate}
       showProject={showProject}
-      generating={generatingLogIds.has(log.id)}
-      onGenerate={() => handleEntryReview(log)}
       onEdit={() => setModal({ log })}
       onProjectClick={openProject}
     />

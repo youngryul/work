@@ -8,7 +8,6 @@ import { showToast, TOAST_TYPES } from '../Toast.jsx'
 import {
   createWorkLog,
   deleteWorkLog,
-  generateEntryReview,
   listWorkLogs,
   updateWorkLog,
 } from '../../services/workLogService.js'
@@ -34,7 +33,6 @@ export default function StudyNotesView() {
   const [cardsByLog, setCardsByLog] = useState(() => new Map())
   const [loading, setLoading] = useState(true)
   const [preparing, setPreparing] = useState(false)
-  const [generatingLogIds, setGeneratingLogIds] = useState(() => new Set())
   // 모달: null(닫힘) | { log: 기록 | null }
   const [modal, setModal] = useState(null)
 
@@ -75,22 +73,6 @@ export default function StudyNotesView() {
     () => [...new Set(logs.map((l) => l.project).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
     [logs],
   )
-
-  const handleEntryReview = async (log) => {
-    setGeneratingLogIds((prev) => new Set(prev).add(log.id))
-    try {
-      const updated = await generateEntryReview(log, logs)
-      setLogs((prev) => prev.map((l) => (l.id === updated.id ? updated : l)))
-    } catch (e) {
-      showToast(e.message || 'AI 정리에 실패했어요.', TOAST_TYPES.ERROR)
-    } finally {
-      setGeneratingLogIds((prev) => {
-        const next = new Set(prev)
-        next.delete(log.id)
-        return next
-      })
-    }
-  }
 
   const handleSave = async (input) => {
     try {
@@ -153,8 +135,6 @@ export default function StudyNotesView() {
                 log={log}
                 showDate
                 statusText={getReviewStatus(cards)}
-                generating={generatingLogIds.has(log.id)}
-                onGenerate={() => handleEntryReview(log)}
                 onEdit={() => setModal({ log })}
               >
                 <StudyCardList log={log} cards={cards} preparing={preparing} onChanged={loadCards} />
