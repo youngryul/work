@@ -2,8 +2,8 @@ import { supabase } from '../config/supabase.js'
 import { getLocalDateString } from '../utils/localDate.js'
 
 /**
- * 대학원 노트 서비스
- * graduate_notes 테이블 CRUD
+ * 대학원 노트·성적 서비스
+ * graduate_notes, graduate_grades 테이블 CRUD
  */
 
 /**
@@ -126,5 +126,54 @@ export async function deleteNote(id) {
   if (error) {
     console.error('대학원 노트 삭제 오류:', error)
     throw new Error(`노트를 삭제하지 못했습니다: ${error.message}`)
+  }
+}
+
+/**
+ * 내 성적 전체 조회 (모든 학기)
+ * @returns {Promise<Array<{ semester_id: string, subject_name: string, grade: string }>>}
+ */
+export async function fetchGrades() {
+  const { data, error } = await supabase
+    .from('graduate_grades')
+    .select('semester_id, subject_name, grade')
+
+  if (error) {
+    console.error('대학원 성적 조회 오류:', error)
+    throw new Error(`성적을 불러오지 못했습니다: ${error.message}`)
+  }
+
+  return data ?? []
+}
+
+/**
+ * 과목 성적 저장. grade가 빈 값이면 성적을 지운다.
+ * @param {{ semesterId: string, subjectName: string, grade: string }} params
+ * @returns {Promise<void>}
+ */
+export async function saveGrade({ semesterId, subjectName, grade }) {
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error('로그인이 필요합니다.')
+
+  const { error } = grade
+    ? await supabase.from('graduate_grades').upsert(
+        {
+          user_id: user.id,
+          semester_id: semesterId,
+          subject_name: subjectName,
+          grade,
+        },
+        { onConflict: 'user_id,semester_id,subject_name' },
+      )
+    : await supabase
+        .from('graduate_grades')
+        .delete()
+        .eq('user_id', user.id)
+        .eq('semester_id', semesterId)
+        .eq('subject_name', subjectName)
+
+  if (error) {
+    console.error('대학원 성적 저장 오류:', error)
+    throw new Error(`성적을 저장하지 못했습니다: ${error.message}`)
   }
 }

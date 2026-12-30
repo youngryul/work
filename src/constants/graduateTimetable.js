@@ -126,3 +126,53 @@ export function isGraduateClassInProgress(period, now) {
     nowMinutes <= parseTimeToMinutes(period.endTime)
   )
 }
+
+/** 평점 만점 */
+export const GRADUATE_GPA_MAX = 4.5
+
+/**
+ * 성적 등급과 평점 (4.5 만점). points가 null인 P·NP는 평균에서 뺀다.
+ * 등급을 바꾸면 graduate_grades 테이블의 CHECK 제약도 함께 바꿔야 한다.
+ */
+export const GRADUATE_GRADES = [
+  { value: 'A+', points: 4.5 },
+  { value: 'A0', points: 4.3 },
+  { value: 'A-', points: 4.0 },
+  { value: 'B+', points: 3.5 },
+  { value: 'B0', points: 3.3 },
+  { value: 'B-', points: 3.0 },
+  { value: 'C+', points: 2.5 },
+  { value: 'C0', points: 2.3 },
+  { value: 'C-', points: 2.0 },
+  { value: 'D+', points: 1.5 },
+  { value: 'D0', points: 1.3 },
+  { value: 'D-', points: 1.0 },
+  { value: 'F', points: 0 },
+  { value: 'P', points: null },
+  { value: 'NP', points: null },
+]
+
+/**
+ * 학기에 있는 과목명 목록 (여러 교시에 걸친 과목은 한 번만)
+ * @param {(typeof GRADUATE_TIMETABLE_SEMESTERS)[number] | undefined} semester
+ * @returns {string[]}
+ */
+export function getGraduateSubjectNames(semester) {
+  const names = (semester?.days ?? []).flatMap((day) =>
+    Object.values(day.classes).map((course) => course.name),
+  )
+  return [...new Set(names)]
+}
+
+/**
+ * 평점 평균 (과목마다 같은 비중). 평점이 있는 성적이 없으면 null
+ * @param {string[]} grades
+ * @returns {number | null}
+ */
+export function calculateGraduateGpa(grades) {
+  const points = grades
+    .map((grade) => GRADUATE_GRADES.find((item) => item.value === grade)?.points)
+    .filter((value) => typeof value === 'number')
+  if (points.length === 0) return null
+  return points.reduce((sum, value) => sum + value, 0) / points.length
+}

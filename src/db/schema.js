@@ -545,6 +545,19 @@ export const graduateNotes = pgTable('graduate_notes', {
 })
 
 /**
+ * graduate_grades — 대학원 과목별 성적 (줄이 없으면 미입력)
+ * UNIQUE (user_id, semester_id, subject_name), CHECK·RLS 정책은 supabase-graduate-grades.sql 참고
+ */
+export const graduateGrades = pgTable('graduate_grades', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull(),
+  semesterId: text('semester_id').notNull(),
+  subjectName: text('subject_name').notNull(),
+  grade: text('grade').notNull(), // 'A+' ~ 'F' | 'P' | 'NP'
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+})
+
+/**
  * paper_notes — 논문 노트 (3단계 읽기법 · 5C)
  * 색인용 값은 컬럼, 긴 본문은 sections(jsonb)에 저장
  */

@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import ViewPageTitle from './ViewPageTitle.jsx'
+import { fetchGrades, saveGrade } from '../services/graduateService.js'
 import {
+  GRADUATE_GPA_MAX,
+  GRADUATE_GRADES,
   GRADUATE_SEMESTER_STORAGE_KEY,
+  calculateGraduateGpa,
   formatClassTimeRange,
   getDefaultGraduateSemesterId,
   getGraduateSemesterById,
   getGraduateSemesterOptions,
+  getGraduateSubjectNames,
   isCurrentGraduateSemester,
   isGraduateClassInProgress,
 } from '../constants/graduateTimetable.js'
@@ -21,16 +26,49 @@ function readStoredSemesterId() {
 }
 
 /**
- * 대학원 시간표 화면 (학기 선택, 월·목, 시간·과목명·강의실)
+ * 성적 상태에서 쓰는 키 (학기 + 과목명)
+ * @param {string} semesterId
+ * @param {string} subjectName
+ * @returns {string}
+ */
+function toGradeKey(semesterId, subjectName) {
+  return `${semesterId}::${subjectName}`
+}
+
+/**
+ * 대학원 시간표 화면 (학기 선택, 월·목, 시간·과목명·강의실·성적)
  */
 export default function GraduateTimetableView() {
   const [now, setNow] = useState(() => new Date())
   const [selectedSemesterId, setSelectedSemesterId] = useState(readStoredSemesterId)
   const semesterOptions = useMemo(() => getGraduateSemesterOptions(), [])
+  // 모든 학기 성적: { [toGradeKey()]: 'A+' }, 불러오기 전에는 null
+  const [grades, setGrades] = useState(null)
+  const [savingGradeKey, setSavingGradeKey] = useState('')
+  const [gradeError, setGradeError] = useState('')
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 30_000)
     return () => window.clearInterval(id)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    fetchGrades()
+      .then((rows) => {
+        if (cancelled) return
+        setGrades(
+          Object.fromEntries(
+            rows.map((row) => [toGradeKey(row.semester_id, row.subject_name), row.grade]),
+          ),
+        )
+      })
+      .catch((error) => {
+        if (!cancelled) setGradeError(error.message)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const selectedSemester = useMemo(
@@ -43,6 +81,38 @@ export default function GraduateTimetableView() {
     ? isCurrentGraduateSemester(selectedSemester, now)
     : false
   const todayWeekday = now.getDay()
+
+  const semesterId = selectedSemester?.id ?? ''
+  const subjectNames = getGraduateSubjectNames(selectedSemester)
+  const enteredGrades = subjectNames
+    .map((name) => grades?.[toGradeKey(semesterId, name)])
+    .filter(Boolean)
+  const gpa = calculateGraduateGpa(enteredGrades)
+
+  const handleGradeChange = async (subjectName, grade) => {
+    const key = toGradeKey(semesterId, subjectName)
+    setSavingGradeKey(key)
+    setGradeError('')
+    try {
+      await saveGrade({ semesterId, subjectName, grade })
+      setGrades((prev) => ({ ...prev, [key]: grade }))
+    } catch (error) {
+      setGradeError(error.message)
+    } finally {
+      setSavingGradeKey('')
+    }
+  }
+
+  const renderClassCard = (course, isNow) => (
+    <ClassCard
+      course={course}
+      isNow={isNow}
+      grade={course ? grades?.[toGradeKey(semesterId, course.name)] ?? '' : ''}
+      // 한 번에 하나씩만 저장한다
+      isGradeDisabled={grades === null || savingGradeKey !== ''}
+      onGradeChange={handleGradeChange}
+    />
+  )
 
   const handleSemesterChange = (event) => {
     const nextId = event.target.value
@@ -75,6 +145,23 @@ export default function GraduateTimetableView() {
           ))}
         </select>
       </div>
+
+      {gradeError && (
+        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600 font-sans">
+          {gradeError}
+        </p>
+      )}
+
+      {enteredGrades.length > 0 && (
+        <p className="mb-4 text-sm text-gray-600 font-sans">
+          평점 평균{' '}
+          <strong className="text-lg text-green-700">{gpa === null ? '-' : gpa.toFixed(2)}</strong>
+          {` / ${GRADUATE_GPA_MAX}`}
+          <span className="ml-2 text-gray-500">
+            ({subjectNames.length}과목 중 {enteredGrades.length}과목 입력)
+          </span>
+        </p>
+      )}
 
       {days.length === 0 ? (
         <p className="rounded-2xl border-2 border-green-100 bg-white px-4 py-8 text-center text-gray-500 font-sans">
@@ -122,7 +209,7 @@ export default function GraduateTimetableView() {
                       const isNow = isToday && isGraduateClassInProgress(period, now)
                       return (
                         <td key={`${day.id}-${period.id}`} className="px-4 py-4 border-t border-green-100">
-                          <ClassCard course={course} isNow={isNow} />
+                          {renderClassCard(course, isNow)}
                         </td>
                       )
                     })}
@@ -164,7 +251,7 @@ export default function GraduateTimetableView() {
                           <p className="text-sm font-semibold text-gray-500 font-sans mb-2">
                             {formatClassTimeRange(period)}
                           </p>
-                          <ClassCard course={course} isNow={isNow} />
+                          {renderClassCard(course, isNow)}
                         </li>
                       )
                     })}
@@ -180,10 +267,16 @@ export default function GraduateTimetableView() {
 }
 
 /**
- * 과목명·강의실 카드
- * @param {{ course?: { name: string, classroom: string }, isNow: boolean }} props
+ * 과목명·강의실·성적 카드
+ * @param {{
+ *   course?: { name: string, classroom: string },
+ *   isNow: boolean,
+ *   grade: string,
+ *   isGradeDisabled: boolean,
+ *   onGradeChange: (subjectName: string, grade: string) => void,
+ * }} props
  */
-function ClassCard({ course, isNow }) {
+function ClassCard({ course, isNow, grade, isGradeDisabled, onGradeChange }) {
   if (!course) {
     return (
       <div className="rounded-xl px-4 py-3 font-sans bg-gray-50 text-gray-400">수업 없음</div>
@@ -202,6 +295,27 @@ function ClassCard({ course, isNow }) {
       <p className={`mt-1 text-sm ${isNow ? 'text-green-50' : 'text-gray-600'}`}>
         {course.classroom}
       </p>
+      <label
+        className={`mt-2 flex items-center gap-2 text-sm font-semibold ${
+          isNow ? 'text-white' : 'text-gray-600'
+        }`}
+      >
+        성적
+        <select
+          value={grade}
+          disabled={isGradeDisabled}
+          onChange={(event) => onGradeChange(course.name, event.target.value)}
+          aria-label={`${course.name} 성적`}
+          className="rounded-lg border border-green-200 bg-white px-2 py-1 text-base text-gray-800 focus:outline-none focus:ring-2 focus:ring-green-400 disabled:opacity-60"
+        >
+          <option value="">미입력</option>
+          {GRADUATE_GRADES.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.value}
+            </option>
+          ))}
+        </select>
+      </label>
       {isNow && (
         <p className="mt-2 text-xs font-semibold tracking-wide text-white/90">수업 중</p>
       )}
