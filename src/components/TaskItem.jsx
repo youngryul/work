@@ -37,6 +37,7 @@ const COMPLETE_LEAVE_DURATION_MS = 900
  * @param {Function} props.onMoveToBacklog - 백로그로 이동 콜백 (선택)
  * @param {Function} [props.onStartPomodoro] - 이 할 일로 뽀모도로 시작 (오늘 할 일에서만)
  * @param {boolean} [props.showQuickTimeSlot] - 시간대 한 번에 지정 칩 표시 (언제든 섹션)
+ * @param {string} [props.categoryEmoji] - 카테고리 이모지 (없으면 직접 조회)
  */
 export default function TaskItem({
   task,
@@ -47,6 +48,7 @@ export default function TaskItem({
   onMoveToBacklog,
   onStartPomodoro,
   showQuickTimeSlot = false,
+  categoryEmoji: providedEmoji,
 }) {
   const [isEditing, setIsEditing] = useState(false)
   const [isEditingCategory, setIsEditingCategory] = useState(false)
@@ -56,12 +58,15 @@ export default function TaskItem({
   const [editTitle, setEditTitle] = useState(task.title)
   const [editMemo, setEditMemo] = useState(task.memo || '')
   const [scheduledDate, setScheduledDate] = useState(task.scheduledDate || '')
-  const [categoryEmoji, setCategoryEmoji] = useState('📝')
+  const [loadedEmoji, setLoadedEmoji] = useState('📝')
+  const categoryEmoji = providedEmoji ?? loadedEmoji
   const [images, setImages] = useState(task.images || [])
   const [isUploadingImage, setIsUploadingImage] = useState(false)
   const [localCompleted, setLocalCompleted] = useState(task.completed)
   const [isLeaving, setIsLeaving] = useState(false)
   const memoSaveTimerRef = useRef(null)
+  /** 저장 대기 중인 메모를 바로 저장하는 함수 (대기 중이 아니면 null) */
+  const flushMemoRef = useRef(null)
   const textareaRef = useRef(null)
   
   // 백로그인지 확인 (onMoveToToday가 있으면 백로그)
@@ -70,12 +75,13 @@ export default function TaskItem({
   const canEditCategory = isBacklog || task.category !== SYSTEM_CATEGORY_DAILY
 
   useEffect(() => {
+    if (providedEmoji) return
     const loadEmoji = async () => {
       const emoji = await getCategoryEmoji(task.category)
-      setCategoryEmoji(emoji)
+      setLoadedEmoji(emoji)
     }
     loadEmoji()
-  }, [task.category])
+  }, [task.category, providedEmoji])
 
   /**
    * task.memo 변경 시 로컬 상태 업데이트
@@ -136,6 +142,7 @@ export default function TaskItem({
     if (window.confirm('정말 삭제하시겠어요?')) {
       try {
         await deleteTask(task.id)
+        flushMemoRef.current = null
         onDelete(task.id)
       } catch (error) {
         console.error('삭제 오류:', error)
@@ -238,15 +245,19 @@ export default function TaskItem({
       clearTimeout(memoSaveTimerRef.current)
     }
 
-    // 1초 후 자동 저장
-    memoSaveTimerRef.current = setTimeout(async () => {
+    const save = async () => {
+      flushMemoRef.current = null
       try {
         const updated = await updateTask(task.id, { memo: memoText.trim() || null })
         onUpdate(updated)
       } catch (error) {
         console.error('메모 저장 오류:', error)
       }
-    }, 1000)
+    }
+    flushMemoRef.current = save
+
+    // 1초 후 자동 저장
+    memoSaveTimerRef.current = setTimeout(save, 1000)
   }
 
   /**
@@ -345,12 +356,14 @@ export default function TaskItem({
 
   /**
    * 컴포넌트 언마운트 시 타이머 정리
+   * 메모를 쓰자마자 검색·필터로 카드가 사라져도 내용을 잃지 않게 바로 저장한다
    */
   useEffect(() => {
     return () => {
       if (memoSaveTimerRef.current) {
         clearTimeout(memoSaveTimerRef.current)
       }
+      flushMemoRef.current?.()
     }
   }, [])
 

@@ -12,6 +12,7 @@ import { showToast, TOAST_TYPES } from './Toast.jsx'
 export default function CategoryManager({ onCategoryChange, onCategorySelect }) {
   const [categories, setCategories] = useState([])
   const [defaultCategory, setDefaultCategory] = useState('')
+  const [isOpen, setIsOpen] = useState(false)
   const [isAdding, setIsAdding] = useState(false)
   const [newCategoryName, setNewCategoryName] = useState('')
   const [newCategoryEmoji, setNewCategoryEmoji] = useState('')
@@ -99,9 +100,19 @@ export default function CategoryManager({ onCategoryChange, onCategorySelect }) 
 
   return (
     <div className="mb-4 p-4 bg-white rounded-lg shadow-sm">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-2xl font-handwriting text-gray-800">카테고리 관리</h3>
-        <div className="flex gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-2xl font-handwriting text-gray-800">
+          <button
+            type="button"
+            onClick={() => setIsOpen(!isOpen)}
+            aria-expanded={isOpen}
+            className="flex items-center gap-2 hover:text-green-700 transition-colors"
+          >
+            카테고리 관리
+            <span aria-hidden="true" className="text-base">{isOpen ? '▾' : '▸'}</span>
+          </button>
+        </h3>
+        {isOpen && <div className="flex gap-2">
           <button
             onClick={() => setShowSettingsModal(true)}
             className="px-4 py-2 text-xl bg-blue-200 text-blue-700 rounded-lg hover:bg-blue-300 transition-colors duration-200 font-sans"
@@ -115,11 +126,11 @@ export default function CategoryManager({ onCategoryChange, onCategorySelect }) 
           >
             {isAdding ? '취소' : '+ 추가'}
           </button>
-        </div>
+        </div>}
       </div>
 
-      {isAdding && (
-        <form onSubmit={handleAddCategory} className="mb-4 p-3 bg-green-50 rounded-lg">
+      {isOpen && isAdding && (
+        <form onSubmit={handleAddCategory} className="mt-3 p-3 bg-green-50 rounded-lg">
           <div className="flex gap-2 mb-2">
             <input
               type="text"
@@ -146,7 +157,7 @@ export default function CategoryManager({ onCategoryChange, onCategorySelect }) 
         </form>
       )}
 
-      <div className="flex flex-wrap gap-2">
+      {isOpen && <div className="mt-3 flex flex-wrap gap-2">
         {categories.map((category) => (
           <div
             key={category.name}
@@ -177,7 +188,7 @@ export default function CategoryManager({ onCategoryChange, onCategorySelect }) 
             )}
           </div>
         ))}
-      </div>
+      </div>}
 
       {/* 카테고리 설정 모달 */}
       <CategorySettingsModal

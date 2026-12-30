@@ -1,7 +1,14 @@
 import { useState, useEffect, useRef } from 'react'
 import { getBacklogTasks, createTask, moveToToday } from '../services/taskService.js'
 import { getTimeSlotInfo } from '../constants/timeSlots.js'
-import { getDefaultCategory } from '../services/categoryService.js'
+import { getCategories, getDefaultCategory } from '../services/categoryService.js'
+import {
+  FALLBACK_CATEGORY_EMOJI,
+  filterBacklogTasks,
+  getMemoSnippet,
+  groupTasksByCategory,
+  normalizeKeyword,
+} from '../utils/backlogFilter.js'
 import TaskItem from './TaskItem.jsx'
 import CategorySelector from './CategorySelector.jsx'
 import CategoryManager from './CategoryManager.jsx'
@@ -9,6 +16,7 @@ import { MENU_ICON_PATHS } from '../constants/navigationMenu.js'
 import { showToast, TOAST_TYPES } from './Toast.jsx'
 import ViewPageTitle from './ViewPageTitle.jsx'
 import BacklogAssistantChat from './backlog/BacklogAssistantChat.jsx'
+import BacklogFilterBar from './backlog/BacklogFilterBar.jsx'
 import BacklogHealthCheckModal from './backlog/BacklogHealthCheckModal.jsx'
 
 /**
@@ -21,6 +29,12 @@ export default function BacklogView({ shouldFocusInput = false, onInputFocused }
   const [selectedCategory, setSelectedCategory] = useState('회사') // 기본값 먼저 설정
   const [isLoading, setIsLoading] = useState(true)
   const [defaultCategory, setDefaultCategory] = useState('회사') // 기본값 먼저 설정
+  const [categories, setCategories] = useState([])
+  const [searchText, setSearchText] = useState('')
+  /** 카테고리 필터 (null 이면 전체). 할 일이 사라진 것처럼 보이지 않게 저장하지 않는다 */
+  const [categoryFilter, setCategoryFilter] = useState(null)
+  /** 거르는 중에 고치거나 추가한 할 일 ID (필터를 바꿀 때까지 목록에 유지) */
+  const [keptTaskIds, setKeptTaskIds] = useState(() => new Set())
   /** 완료 애니메이션 중인 할 일 ID (목록에 유지) */
   const [completingTaskIds, setCompletingTaskIds] = useState(() => new Set())
   /** 백로그 점검 모달 열림 여부 (점검은 모달 안 버튼을 눌러야만 실행) */
@@ -75,9 +89,19 @@ export default function BacklogView({ shouldFocusInput = false, onInputFocused }
     }
     loadDefaultCategory()
     
+    const loadCategories = async () => {
+      try {
+        setCategories(await getCategories())
+      } catch (error) {
+        console.error('카테고리 로드 오류:', error)
+      }
+    }
+    loadCategories()
+
     // 카테고리 변경 이벤트 리스너
     const handleCategoryChange = () => {
       loadDefaultCategory()
+      loadCategories()
     }
     window.addEventListener('categoryChanged', handleCategoryChange)
     return () => {
@@ -118,6 +142,29 @@ export default function BacklogView({ shouldFocusInput = false, onInputFocused }
     onInputFocused?.()
   }, [shouldFocusInput, onInputFocused])
 
+  const handleSearchChange = (text) => {
+    setSearchText(text)
+    setKeptTaskIds(new Set())
+  }
+
+  /**
+   * 카테고리 칩 선택 (추가 폼의 카테고리도 맞춘다)
+   */
+  const handleCategoryFilterChange = (category) => {
+    setCategoryFilter(category)
+    setKeptTaskIds(new Set())
+    // 삭제된 카테고리는 추가 폼에서 고를 수 없으므로 폼을 그대로 둔다
+    if (categories.some((c) => c.name === category)) setSelectedCategory(category)
+  }
+
+  const handleResetFilter = () => {
+    setSearchText('')
+    handleCategoryFilterChange(null)
+  }
+
+  /** 필터를 바꿀 때까지 목록에 남겨 둔다 */
+  const keepTaskShown = (taskId) => setKeptTaskIds((prev) => new Set(prev).add(taskId))
+
   /**
    * 할 일 추가
    */
@@ -128,6 +175,7 @@ export default function BacklogView({ shouldFocusInput = false, onInputFocused }
     try {
       const newTask = await createTask(newTaskTitle, selectedCategory, false)
       setTasks([newTask, ...tasks])
+      keepTaskShown(newTask.id)
       setNewTaskTitle('')
       // 선택한 카테고리 유지 (기본 카테고리로 리셋하지 않음)
     } catch (error) {
@@ -164,6 +212,8 @@ export default function BacklogView({ shouldFocusInput = false, onInputFocused }
    * 할 일 업데이트 (애니메이션 종료 후 완료 상태 반영)
    */
   const handleTaskUpdate = (updatedTask) => {
+    // 저장이 끝나기 전에 필터를 바꿔 이미 안 보이는 할 일은 새 필터에 끼워 넣지 않는다
+    if (shownTaskIdsRef.current.has(updatedTask.id)) keepTaskShown(updatedTask.id)
     setCompletingTaskIds((prev) => {
       const next = new Set(prev)
       next.delete(updatedTask.id)
@@ -187,12 +237,74 @@ export default function BacklogView({ shouldFocusInput = false, onInputFocused }
     (task) => !task.completed || completingTaskIds.has(task.id),
   )
 
-  const defaultCategoryTasks = visibleTasks
-    .filter((task) => task.category === defaultCategory)
-    .sort((a, b) => (a.createdAt || a.createdat || 0) - (b.createdAt || b.createdat || 0))
-  const otherTasks = visibleTasks
-    .filter((task) => task.category !== defaultCategory)
-    .sort((a, b) => (a.createdAt || a.createdat || 0) - (b.createdAt || b.createdat || 0))
+  const keyword = normalizeKeyword(searchText)
+  const isFiltering = Boolean(keyword || categoryFilter)
+  const searchedTasks = filterBacklogTasks(visibleTasks, { keyword, keptIds: keptTaskIds })
+  const shownTasks = filterBacklogTasks(visibleTasks, {
+    keyword,
+    category: categoryFilter,
+    keptIds: keptTaskIds,
+  })
+  const groups = groupTasksByCategory(shownTasks, categories, defaultCategory)
+
+  /** 늦게 끝난 저장이 지금 화면 기준으로 판단하도록 최신 목록을 담아 둔다 */
+  const shownTaskIdsRef = useRef(new Set())
+  useEffect(() => {
+    shownTaskIdsRef.current = new Set(shownTasks.map((task) => task.id))
+  })
+
+  const chips = groupTasksByCategory(visibleTasks, categories, defaultCategory).map(
+    ({ name, emoji }) => ({
+      name,
+      emoji,
+      count: searchedTasks.filter((task) => task.category === name).length,
+    }),
+  )
+  // 고른 카테고리의 할 일을 모두 끝내도 선택 상태가 보이게 칩을 남긴다
+  if (categoryFilter && !chips.some((chip) => chip.name === categoryFilter)) {
+    chips.push({
+      name: categoryFilter,
+      emoji: categories.find((c) => c.name === categoryFilter)?.emoji ?? FALLBACK_CATEGORY_EMOJI,
+      count: 0,
+    })
+  }
+
+  /** 기본 카테고리와 나머지가 모두 있을 때만 좌우로 나누고, 아니면 묶음마다 넓게 보여 준다 */
+  const isSplitLayout =
+    !categoryFilter && groups.length > 1 && groups[0].name === defaultCategory
+
+  const renderGroup = (group) => (
+    <section key={group.name}>
+      <h2 className="text-2xl font-handwriting text-gray-700 mb-3">
+        {group.emoji} {group.name}{' '}
+        <span className="text-lg text-gray-500">{group.tasks.length}</span>
+      </h2>
+      <div
+        className={isSplitLayout ? 'space-y-3' : 'grid grid-cols-1 md:grid-cols-2 gap-3 items-start'}
+      >
+        {group.tasks.map((task) => {
+          const memoSnippet = getMemoSnippet(task, keyword)
+          return (
+            <div key={task.id} className="min-w-0">
+              <TaskItem
+                task={task}
+                categoryEmoji={group.emoji}
+                onUpdate={handleTaskUpdate}
+                onCompleteAnimationStart={handleCompleteAnimationStart}
+                onDelete={handleTaskDelete}
+                onMoveToToday={(timeSlot) => handleMoveToToday(task.id, timeSlot)}
+              />
+              {memoSnippet && (
+                <p className="mt-1 truncate px-4 text-sm font-sans text-gray-600">
+                  메모: {memoSnippet}
+                </p>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
 
   return (
     <div className="max-w-6xl mx-auto p-6">
@@ -207,7 +319,9 @@ export default function BacklogView({ shouldFocusInput = false, onInputFocused }
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xl text-white">
             {visibleTasks.length > 0
-              ? `총 ${visibleTasks.length}개의 할 일`
+              ? isFiltering
+                ? `${visibleTasks.length}개 중 ${shownTasks.length}개`
+                : `총 ${visibleTasks.length}개의 할 일`
               : '백로그가 비어있어요'}
           </p>
           <button
@@ -260,6 +374,17 @@ export default function BacklogView({ shouldFocusInput = false, onInputFocused }
         </div>
       </form>
 
+      {(visibleTasks.length > 0 || isFiltering) && (
+        <BacklogFilterBar
+          searchText={searchText}
+          onSearchChange={handleSearchChange}
+          chips={chips}
+          totalCount={searchedTasks.length}
+          selectedCategory={categoryFilter}
+          onCategoryChange={handleCategoryFilterChange}
+        />
+      )}
+
       {/* 할 일 목록 */}
       {isLoading ? (
         <div className="text-center py-8 text-gray-500 text-xl">로딩 중...</div>
@@ -267,52 +392,26 @@ export default function BacklogView({ shouldFocusInput = false, onInputFocused }
         <div className="text-center py-12 text-gray-400 text-xl">
           백로그가 비어있어요. 위에서 추가해보세요! ✨
         </div>
-      ) : (
+      ) : shownTasks.length === 0 ? (
+        <div className="text-center py-12 text-gray-500 text-xl">
+          <p>찾는 할 일이 없어요</p>
+          <button
+            type="button"
+            onClick={handleResetFilter}
+            className="mt-4 px-4 py-2 rounded-lg border-2 border-green-200 bg-white text-base font-sans text-gray-700 hover:bg-green-50 transition-colors"
+          >
+            검색·필터 지우기
+          </button>
+        </div>
+      ) : isSplitLayout ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* 왼쪽: 기본 카테고리 */}
-          <div className="space-y-3 overflow-visible">
-            {defaultCategoryTasks.length > 0 && (
-              <h2 className="text-2xl font-handwriting text-gray-700 mb-3">{defaultCategory}</h2>
-            )}
-            {defaultCategoryTasks.map((task) => (
-              <TaskItem
-                key={task.id}
-                task={task}
-                onUpdate={handleTaskUpdate}
-                onCompleteAnimationStart={handleCompleteAnimationStart}
-                onDelete={handleTaskDelete}
-                onMoveToToday={(timeSlot) => handleMoveToToday(task.id, timeSlot)}
-              />
-            ))}
-            {defaultCategoryTasks.length === 0 && (
-              <div className="text-center py-8 text-gray-400 text-lg">
-                {defaultCategory} 할 일이 없어요
-              </div>
-            )}
-          </div>
-
+          <div className="min-w-0 overflow-visible">{renderGroup(groups[0])}</div>
           {/* 오른쪽: 나머지 카테고리 */}
-          <div className="space-y-3 overflow-visible">
-            {otherTasks.length > 0 && (
-              <h2 className="text-2xl font-handwriting text-gray-700 mb-3">기타</h2>
-            )}
-            {otherTasks.map((task) => (
-              <TaskItem
-                key={task.id}
-                task={task}
-                onUpdate={handleTaskUpdate}
-                onCompleteAnimationStart={handleCompleteAnimationStart}
-                onDelete={handleTaskDelete}
-                onMoveToToday={(timeSlot) => handleMoveToToday(task.id, timeSlot)}
-              />
-            ))}
-            {otherTasks.length === 0 && (
-              <div className="text-center py-8 text-gray-400 text-lg">
-                기타 할 일이 없어요
-              </div>
-            )}
-          </div>
+          <div className="min-w-0 space-y-6 overflow-visible">{groups.slice(1).map(renderGroup)}</div>
         </div>
+      ) : (
+        <div className="space-y-6">{groups.map(renderGroup)}</div>
       )}
 
       {/* 맨 위로 버튼 (AI 비서 버튼 왼쪽) */}
