@@ -12,6 +12,7 @@ import { uploadImage } from '../services/imageService.js'
 import { createNotebookSignedUrls } from '../services/notebookService.js'
 import { openDiaryHandwriting } from '../services/iosNativeService.js'
 import { isIosApp } from '../utils/platform.js'
+import { DRAFT_STATUS, createDiaryDraftSession } from '../services/diaryDraftService.js'
 import { notifyJellyUpdated } from '../utils/jellyEvents.js'
 import { markDiaryReminderShown } from '../services/diaryReminderService.js'
 import { useAuth } from '../contexts/AuthContext.jsx'
@@ -28,6 +29,13 @@ const COVER_PHASE_LABEL = {
   planning: '일기를 한 장면으로 요약하는 중',
   drawing: '포실이가 그림 그리는 중',
   saving: '그림 저장하는 중',
+}
+
+/** 임시 저장 상태 안내 문구 */
+const DRAFT_STATUS_LABEL = {
+  [DRAFT_STATUS.LOCAL]: '이 기기에 임시 저장됨 · 저장을 눌러야 일기에 반영돼요.',
+  [DRAFT_STATUS.SYNCED]: '임시 저장됨 · 다른 기기에서도 이어 쓸 수 있어요. 저장을 눌러야 일기에 반영돼요.',
+  [DRAFT_STATUS.DIVERGED]: '다른 기기에서도 이 일기를 쓰고 있어 이 기기에만 임시 저장했어요. 다시 열면 두 글을 합쳐 보여 드려요.',
 }
 
 /**
@@ -59,6 +67,13 @@ export default function DiaryForm({
   const [loadedDate, setLoadedDate] = useState(null) // 불러오기에 성공한 날짜
   const [isLoadFailed, setIsLoadFailed] = useState(false)
   const loadIdRef = useRef(0) // 날짜를 바꾼 뒤 늦게 온 이전 응답을 버리기 위한 번호
+  const [isDraftRestored, setIsDraftRestored] = useState(false) // 임시 글을 불러와 보여 주는 중인지
+  const [isDraftFailed, setIsDraftFailed] = useState(false) // 임시 저장 실패 (저장 공간 부족 등)
+  // 임시 글을 쓰는 사이 저장된 일기가 바뀐 경우, 어느 쪽을 쓸지 고를 때까지 보관
+  const [draftStatus, setDraftStatus] = useState(DRAFT_STATUS.LOCAL)
+  const draftSessionRef = useRef(null) // 선택한 날짜의 임시 글 세션
+  const [conflictDraft, setConflictDraft] = useState(null)
+  const hasTypedRef = useRef(false)
   const [diaryEmotion, setDiaryEmotion] = useState(null) // 저장 후 감정
   const [attachedImages, setAttachedImages] = useState([]) // 첨부된 이미지 URL 목록
   const [uploadingImages, setUploadingImages] = useState({}) // 업로드 중인 이미지 상태
@@ -82,7 +97,12 @@ export default function DiaryForm({
   const aiCoverCost = AI_DIARY_COVER_TOKEN_COST
 
   // 선택한 날짜의 일기를 불러온 뒤에만 저장할 수 있다 (원래 일기를 덮어쓰지 않도록)
-  const isDiaryReady = Boolean(selectedDate) && loadedDate === selectedDate
+  const isDiaryLoaded = Boolean(selectedDate) && loadedDate === selectedDate
+  const isDiaryReady = isDiaryLoaded && !conflictDraft
+  const savedContent = existingDiary?.content ?? ''
+  // 기기에도 서버에도 보관하지 못한 상태
+  const isDraftLost = isDraftFailed && draftStatus !== DRAFT_STATUS.SYNCED
+  const hasUnsavedText = isDiaryReady && content !== savedContent && Boolean(content.trim())
 
   /** @param {object|null} diary */
   const applyDiary = (diary) => {
@@ -91,6 +111,45 @@ export default function DiaryForm({
     setAttachedImages(diary?.attachedImages || [])
     attachedImagesRef.current = diary?.attachedImages || []
     setDiaryEmotion(getDiaryEmotionLabel(diary?.emotion) ?? null)
+    setIsDraftRestored(false)
+    setConflictDraft(null)
+  }
+
+  /** 불러온 일기 위에 임시 글을 되살린다 */
+  const restoreDraft = (diary, draft) => {
+    if (!draft) return
+    const saved = diary?.content ?? ''
+    if (draft.content === saved) {
+      draftSessionRef.current?.discard()
+    } else if (draft.base === saved) {
+      setContent(draft.content)
+      setIsDraftRestored(true)
+    } else {
+      setConflictDraft(draft)
+    }
+  }
+
+  /** 글을 고칠 때마다 바로 임시 저장한다 (어떤 경로로 나가도 글이 남도록) */
+  const handleContentChange = (nextContent) => {
+    setContent(nextContent)
+    hasTypedRef.current = true
+    setIsDraftFailed(!draftSessionRef.current?.write(nextContent, savedContent))
+  }
+
+  const handleDiscardDraft = () => {
+    if (!window.confirm('저장하지 않은 글을 지울까요? 되돌릴 수 없어요.')) return
+    draftSessionRef.current?.discard()
+    setContent(savedContent)
+    setIsDraftRestored(false)
+    setConflictDraft(null)
+  }
+
+  /** 저장된 일기 대신 임시 글을 이어 쓴다 */
+  const handleUseConflictDraft = () => {
+    draftSessionRef.current?.write(conflictDraft.content, savedContent)
+    setContent(conflictDraft.content)
+    setIsDraftRestored(true)
+    setConflictDraft(null)
   }
 
   // 기존 일기 로드
@@ -100,7 +159,28 @@ export default function DiaryForm({
     setShowFourCutModal(false)
     setCoverPhase(null)
     applyDiary(null) // 이전 날짜의 글·사진이 남지 않도록 비운다
+    const session = user?.id
+      ? createDiaryDraftSession(user.id, selectedDate, setDraftStatus)
+      : null
+    draftSessionRef.current = session
     loadExistingDiary()
+
+    // 앱을 내리거나 탭을 옮기면 기다리지 않고 바로 올린다
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') session?.flush()
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    hasTypedRef.current = false
+    setIsDraftFailed(false)
+    return () => {
+      // 날짜를 바꾸거나 화면을 나갈 때 저장하지 않은 글이 남아 있으면 알려 준다
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      session?.close()
+      if (hasTypedRef.current && session?.hasDraft()) {
+        showToast('쓰던 일기를 임시 저장했어요. 그 날짜를 다시 열면 이어 쓸 수 있어요.', TOAST_TYPES.INFO)
+      }
+    }
   }, [selectedDate])
 
   const loadExistingDiary = async () => {
@@ -109,9 +189,13 @@ export default function DiaryForm({
     setLoadedDate(null)
     setIsLoadFailed(false)
     try {
-      const diary = await getDiaryByDate(selectedDate)
+      const [diary, draft] = await Promise.all([
+        getDiaryByDate(selectedDate),
+        draftSessionRef.current?.load(),
+      ])
       if (loadId !== loadIdRef.current) return
       applyDiary(diary)
+      restoreDraft(diary, draft)
       setLoadedDate(selectedDate)
     } catch (error) {
       console.error('일기 로드 실패:', error)
@@ -140,6 +224,7 @@ export default function DiaryForm({
       const result = await openDiaryHandwriting({ date: selectedDate, content })
       if (!result.saved) return
       setContent(result.content)
+      draftSessionRef.current?.discard() // 쓰던 글은 손글씨 화면에 넘겨 함께 저장됐다
       await loadExistingDiary()
       notifyJellyUpdated()
       showToast('손글씨 일기가 저장되었습니다.', TOAST_TYPES.SUCCESS)
@@ -224,8 +309,10 @@ export default function DiaryForm({
     setIsSavingWithoutImage(true)
     setError(null)
 
+    const draftSession = draftSessionRef.current // 저장 중 날짜가 바뀌어도 이 날짜를 정리한다
     try {
       const saved = await saveTextOnly()
+      draftSession?.settle(saved.content)
       setExistingDiary(saved)
       await runAfterDiarySaved(saved, { withImage: false, closeAfter: true })
     } catch (err) {
@@ -256,11 +343,13 @@ export default function DiaryForm({
     setIsCreatingAiCover(true)
     setCoverPhase('planning')
 
+    const draftSession = draftSessionRef.current // 저장 중 날짜가 바뀌어도 이 날짜를 정리한다
     try {
       const saved = await saveDiary(selectedDate, content, false, attachedImagesRef.current, {
         mode: DIARY_MODE.AI_COVER,
         onCoverProgress: ({ phase }) => setCoverPhase(phase),
       })
+      draftSession?.settle(saved.content)
       setExistingDiary(saved)
       // 그림이 완성되면 이미 저장된 상태이므로 바로 달력으로 돌아가 대문 그림을 보여 준다
       await runAfterDiarySaved(saved, { closeAfter: true })
@@ -312,8 +401,10 @@ export default function DiaryForm({
     setAttachedImages(nextImages)
     setIsSavingPhotos(true)
 
+    const draftSession = draftSessionRef.current // 저장 중 날짜가 바뀌어도 이 날짜를 정리한다
     try {
       const saved = await saveDiaryAttachedImages(selectedDate, content, nextImages)
+      draftSession?.settle(saved.content)
       setExistingDiary(saved)
       showToast('사진이 저장되었습니다.', TOAST_TYPES.SUCCESS)
     } catch (error) {
@@ -752,14 +843,61 @@ export default function DiaryForm({
               </button>
             )}
           </div>
+          {conflictDraft && (
+            <div role="alert" className="mb-3 rounded-lg border-2 border-amber-300 bg-amber-50 p-4 font-sans">
+              <p className="text-sm font-semibold text-amber-900">
+                저장하지 않은 글이 있는데, 그 사이 저장된 일기가 바뀌었어요. 어느 글을 쓸지 골라 주세요.
+              </p>
+              <p className="mt-2 text-xs text-amber-800">저장하지 않은 글 (아래 칸은 저장된 일기)</p>
+              <p className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap rounded bg-white p-3 text-sm text-gray-800">
+                {conflictDraft.content}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleUseConflictDraft}
+                  className="rounded-lg bg-amber-500 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-600"
+                >
+                  저장하지 않은 글 이어 쓰기
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDiscardDraft}
+                  className="rounded-lg border-2 border-amber-300 bg-white px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100"
+                >
+                  저장된 일기 쓰기
+                </button>
+              </div>
+            </div>
+          )}
+          {isDraftRestored && hasUnsavedText && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border-2 border-amber-200 bg-amber-50 px-4 py-2 font-sans">
+              <p className="text-sm text-amber-900">저장하지 않은 글을 불러왔어요.</p>
+              <button
+                type="button"
+                onClick={handleDiscardDraft}
+                disabled={isBusy || isSavingPhotos || isUploadingPhotos}
+                className="text-sm font-semibold text-amber-700 underline hover:text-amber-900 disabled:opacity-50"
+              >
+                {existingDiary ? '저장된 글로 되돌리기' : '지우고 새로 쓰기'}
+              </button>
+            </div>
+          )}
           <textarea
             value={content}
-            onChange={(e) => setContent(e.target.value)}
+            onChange={(e) => handleContentChange(e.target.value)}
             onPaste={handlePaste}
             disabled={!isDiaryReady}
-            placeholder={isDiaryReady ? '오늘 하루를 기록해보세요...' : '일기를 불러오는 중...'}
+            placeholder={isDiaryLoaded ? '오늘 하루를 기록해보세요...' : '일기를 불러오는 중...'}
             className="w-full h-72 p-4 border-2 border-green-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400 text-base bg-white font-sans resize-none"
           />
+          {hasUnsavedText && (
+            <p className={`mt-1 text-xs font-sans ${isDraftLost ? 'text-red-600' : 'text-gray-500'}`}>
+              {isDraftLost
+                ? '임시 저장을 하지 못했어요. 나가기 전에 저장을 눌러 주세요.'
+                : DRAFT_STATUS_LABEL[draftStatus]}
+            </p>
+          )}
           {handwritingUrl && (
             <img
               src={handwritingUrl}

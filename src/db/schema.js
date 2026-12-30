@@ -545,6 +545,20 @@ export const graduateNotes = pgTable('graduate_notes', {
 })
 
 /**
+ * diary_drafts — 저장 전 일기 임시 글 (기기 간 공유, 날짜마다 한 줄)
+ * UNIQUE (user_id, date), RLS 정책은 supabase-diary-drafts.sql 참고
+ */
+export const diaryDrafts = pgTable('diary_drafts', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull(),
+  date: date('date').notNull(),
+  content: text('content').notNull(),
+  base: text('base').notNull().default(''), // 고치기 시작할 때 저장돼 있던 일기
+  rev: text('rev').notNull(), // 고칠 때마다 바뀌는 판 번호
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+})
+
+/**
  * graduate_grades — 대학원 과목별 성적 (줄이 없으면 미입력)
  * UNIQUE (user_id, semester_id, subject_name), CHECK·RLS 정책은 supabase-graduate-grades.sql 참고
  */
