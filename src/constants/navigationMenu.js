@@ -3,14 +3,6 @@
  * 3단계: 그룹 → 메뉴 → (선택) 하위 메뉴
  */
 
-/**
- * 사이드바에 표시하지 않는 최상위 메뉴 id (뷰 전환·localStorage 등은 그대로 동작)
- */
-export const SIDEBAR_HIDDEN_MENU_ITEM_IDS = new Set([
-  'travel-menu',
-  'food-calorie',
-])
-
 /** 모바일 하단 탭 (iOS 앱과 같은 구성, 마지막 '더보기'는 BottomTabBar가 붙인다) */
 export const MOBILE_TAB_ITEMS = [
   { id: 'today', tabLabel: '오늘', icon: '✅' },

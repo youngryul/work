@@ -1,8 +1,4 @@
-import {
-  EXTERNAL_LINKS,
-  NAVIGATION_MENU_ITEMS,
-  SIDEBAR_HIDDEN_MENU_ITEM_IDS,
-} from './navigationMenu.js'
+import { EXTERNAL_LINKS, NAVIGATION_MENU_ITEMS } from './navigationMenu.js'
 
 /** 역할 키 */
 export const USER_ROLES = ['admin', 'superuser', 'regular']
@@ -181,21 +177,15 @@ export function getDefaultPermissionsForRole(role) {
 }
 
 /**
- * 사이드바 상단 메뉴 노출 여부
+ * 사이드바 상단 메뉴 노출 여부 (관리자 메뉴 설정의 역할별 권한으로만 정한다)
+ * 하위 메뉴가 있으면 보이는 하위 메뉴가 있을 때만 노출해 빈 메뉴가 남지 않게 한다
  * @param {string} itemId
  * @param {Set<string>} allowedMenuIds
  * @param {{ children?: Array<{ id: string }> }} [item]
  */
 export function isMainMenuItemAllowed(itemId, allowedMenuIds, item) {
-  if (SIDEBAR_HIDDEN_MENU_ITEM_IDS.has(itemId)) {
-    if (item?.children?.length) {
-      return item.children.some((child) => allowedMenuIds.has(child.id))
-    }
-    return allowedMenuIds.has(itemId)
-  }
-  if (allowedMenuIds.has(itemId)) return true
   if (item?.children?.length) {
     return item.children.some((child) => allowedMenuIds.has(child.id))
   }
-  return false
+  return allowedMenuIds.has(itemId)
 }
