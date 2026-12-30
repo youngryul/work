@@ -291,7 +291,15 @@ function AppContent() {
   const [recordView, setRecordView] = useState('main') // 'main' | 'form'
   const [editingRecord, setEditingRecord] = useState(null)
   const [sidebarOpen, setSidebarOpen] = useState(false) // 모바일 사이드바 상태
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false) // 데스크톱 사이드바 접힘 상태
+  // 데스크톱 사이드바 접힘 상태 (기기별로 기억)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => localStorage.getItem('sidebarCollapsed') === 'true',
+  )
+  // 모바일 서랍에는 펼치기 버튼이 없으므로, 서랍을 열면 접힘과 관계없이 메뉴 이름까지 보여 준다
+  const isSidebarCollapsed = sidebarCollapsed && !sidebarOpen
+  useEffect(() => {
+    localStorage.setItem('sidebarCollapsed', String(sidebarCollapsed))
+  }, [sidebarCollapsed])
   useNativeBackButton({
     currentView,
     setCurrentView,
@@ -628,12 +636,15 @@ function AppContent() {
         onViewChange={setCurrentView}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
+        collapsed={isSidebarCollapsed}
+        onToggleCollapse={() => {
+          setSidebarCollapsed(!isSidebarCollapsed)
+          setSidebarOpen(false)
+        }}
       />
 
       {/* 메인 컨텐츠 영역 */}
-      <div className={`min-h-screen transition-all duration-300 ${sidebarCollapsed ? 'md:ml-14' : 'md:ml-52'}`}>
+      <div className={`min-h-screen transition-all duration-300 ${isSidebarCollapsed ? 'md:ml-14' : 'md:ml-52'}`}>
         {/* 모바일 헤더 (햄버거 메뉴) */}
         <header
           data-sticky-header
