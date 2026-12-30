@@ -189,3 +189,34 @@ export function isMainMenuItemAllowed(itemId, allowedMenuIds, item) {
   }
   return allowedMenuIds.has(itemId)
 }
+
+/**
+ * 관리자 설정에서 메뉴가 켜진 것으로 보일지 여부 (상위 메뉴는 켜진 하위 메뉴가 있으면 켜짐)
+ * @param {string} menuId
+ * @param {Set<string>} allowedMenuIds
+ */
+export function isMenuEnabled(menuId, allowedMenuIds) {
+  const item = NAVIGATION_MENU_ITEMS.find((menu) => menu.id === menuId)
+  return isMainMenuItemAllowed(menuId, allowedMenuIds, item)
+}
+
+/**
+ * 메뉴 켜기/끄기. 상위 메뉴는 하위 메뉴를 모두 함께 바꾸고, 하위 메뉴는 상위 메뉴를 맞춘다
+ * @param {string} menuId
+ * @param {Set<string>} allowedMenuIds
+ * @returns {Set<string>} 바뀐 권한 (원본은 그대로)
+ */
+export function toggleMenuWithChildren(menuId, allowedMenuIds) {
+  const next = new Set(allowedMenuIds)
+  const setEnabled = (id, enabled) => (enabled ? next.add(id) : next.delete(id))
+  const enabled = !isMenuEnabled(menuId, allowedMenuIds)
+
+  setEnabled(menuId, enabled)
+  NAVIGATION_MENU_ITEMS.forEach((item) => {
+    if (item.id === menuId) item.children?.forEach((child) => setEnabled(child.id, enabled))
+    if (item.children?.some((child) => child.id === menuId)) {
+      setEnabled(item.id, isMainMenuItemAllowed(item.id, next, item))
+    }
+  })
+  return next
+}

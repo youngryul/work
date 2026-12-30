@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import {
   buildMenuLabelMap,
   DEFAULT_ROLE_MENU_PERMISSIONS,
+  isMenuEnabled,
   ROLE_MENU_CONFIG_GROUPS,
+  toggleMenuWithChildren,
   USER_ROLE_LABELS,
   USER_ROLES,
 } from '../../constants/roleMenuPermissions.js'
@@ -91,8 +93,7 @@ export default function RoleMenuManagement() {
         return next
       }
 
-      if (next.allowedMenuIds.has(menuId)) next.allowedMenuIds.delete(menuId)
-      else next.allowedMenuIds.add(menuId)
+      next.allowedMenuIds = toggleMenuWithChildren(menuId, current.allowedMenuIds)
       return next
     })
   }
@@ -102,7 +103,7 @@ export default function RoleMenuManagement() {
     if (group.adminOnly) return draft.showAdminMenu
     if (group.footer) return draft.allowedFooterMenuIds.has(menuId)
     if (group.external) return draft.allowedExternalLinkIds.has(menuId)
-    return draft.allowedMenuIds.has(menuId)
+    return isMenuEnabled(menuId, draft.allowedMenuIds)
   }
 
   const applyDefaults = () => {
@@ -143,6 +144,7 @@ export default function RoleMenuManagement() {
       <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-4">
         <p className="text-sm text-indigo-900">
           역할별로 표시할 사이드바 메뉴를 설정합니다. 변경 사항은 해당 역할 사용자의 메뉴에 즉시 반영됩니다.
+          여행처럼 하위 메뉴가 있는 메뉴를 끄거나 켜면 하위 메뉴도 함께 바뀝니다.
         </p>
       </div>
 
