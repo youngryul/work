@@ -56,6 +56,9 @@ export default function DiaryForm({
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState(null)
   const [existingDiary, setExistingDiary] = useState(null)
+  const [loadedDate, setLoadedDate] = useState(null) // 불러오기에 성공한 날짜
+  const [isLoadFailed, setIsLoadFailed] = useState(false)
+  const loadIdRef = useRef(0) // 날짜를 바꾼 뒤 늦게 온 이전 응답을 버리기 위한 번호
   const [diaryEmotion, setDiaryEmotion] = useState(null) // 저장 후 감정
   const [attachedImages, setAttachedImages] = useState([]) // 첨부된 이미지 URL 목록
   const [uploadingImages, setUploadingImages] = useState({}) // 업로드 중인 이미지 상태
@@ -78,33 +81,41 @@ export default function DiaryForm({
 
   const aiCoverCost = AI_DIARY_COVER_TOKEN_COST
 
+  // 선택한 날짜의 일기를 불러온 뒤에만 저장할 수 있다 (원래 일기를 덮어쓰지 않도록)
+  const isDiaryReady = Boolean(selectedDate) && loadedDate === selectedDate
+
+  /** @param {object|null} diary */
+  const applyDiary = (diary) => {
+    setContent(diary?.content ?? '')
+    setExistingDiary(diary)
+    setAttachedImages(diary?.attachedImages || [])
+    attachedImagesRef.current = diary?.attachedImages || []
+    setDiaryEmotion(getDiaryEmotionLabel(diary?.emotion) ?? null)
+  }
+
   // 기존 일기 로드
   useEffect(() => {
     if (!selectedDate) return
     setError(null)
     setShowFourCutModal(false)
     setCoverPhase(null)
+    applyDiary(null) // 이전 날짜의 글·사진이 남지 않도록 비운다
     loadExistingDiary()
   }, [selectedDate])
 
   const loadExistingDiary = async () => {
+    loadIdRef.current += 1
+    const loadId = loadIdRef.current
+    setLoadedDate(null)
+    setIsLoadFailed(false)
     try {
       const diary = await getDiaryByDate(selectedDate)
-      if (diary) {
-        setContent(diary.content)
-        setExistingDiary(diary)
-        setAttachedImages(diary.attachedImages || [])
-        attachedImagesRef.current = diary.attachedImages || []
-        setDiaryEmotion(getDiaryEmotionLabel(diary.emotion) ?? null)
-      } else {
-        setContent('')
-        setExistingDiary(null)
-        setAttachedImages([])
-        attachedImagesRef.current = []
-        setDiaryEmotion(null)
-      }
+      if (loadId !== loadIdRef.current) return
+      applyDiary(diary)
+      setLoadedDate(selectedDate)
     } catch (error) {
       console.error('일기 로드 실패:', error)
+      if (loadId === loadIdRef.current) setIsLoadFailed(true)
     }
   }
 
@@ -204,6 +215,7 @@ export default function DiaryForm({
 
   /** 글만 저장하고 종료 */
   const handleSaveWithoutImage = async () => {
+    if (!isDiaryReady) return
     if (!content.trim()) {
       showToast('일기 내용을 입력해주세요.', TOAST_TYPES.ERROR)
       return
@@ -228,6 +240,7 @@ export default function DiaryForm({
 
   /** AI 대문 그림(1컷) 생성 후 저장 (첨부 사진은 그대로 유지) */
   const handleSaveAiCover = async () => {
+    if (!isDiaryReady) return
     if (!content.trim()) {
       showToast('일기 내용을 입력해주세요.', TOAST_TYPES.ERROR)
       return
@@ -318,8 +331,9 @@ export default function DiaryForm({
    * @param {File[]} files
    */
   const addPhotoFiles = async (files) => {
-    if (files.length === 0) return
+    if (files.length === 0 || !isDiaryReady) return
 
+    const loadId = loadIdRef.current
     const room = PHOTO_ATTACH_MAX - attachedImagesRef.current.length
     if (room <= 0) {
       showToast(`사진은 최대 ${PHOTO_ATTACH_MAX}장까지 첨부할 수 있습니다.`, TOAST_TYPES.ERROR)
@@ -346,6 +360,12 @@ export default function DiaryForm({
           return newState
         })
       }
+    }
+
+    // 업로드 중 날짜가 바뀌면 첨부 목록도 다른 날짜 것이므로 저장하지 않는다
+    if (loadId !== loadIdRef.current) {
+      showToast('날짜가 바뀌어 사진을 저장하지 않았어요. 다시 첨부해 주세요.', TOAST_TYPES.ERROR)
+      return
     }
 
     if (uploadedUrls.length > 0) {
@@ -507,7 +527,7 @@ export default function DiaryForm({
 
   const isAiCoverSelected = Boolean(aiCoverUrl) && currentCoverUrl === aiCoverUrl
 
-  const isBusy = isLoading || isSavingWithoutImage || isCreatingAiCover
+  const isBusy = !isDiaryReady || isLoading || isSavingWithoutImage || isCreatingAiCover
   const isUploadingPhotos = Object.keys(uploadingImages).length > 0
 
   /** 사진 첨부 영역: 첨부하면 자동 저장, 클릭해서 대표 사진 선택 */
@@ -522,6 +542,7 @@ export default function DiaryForm({
           type="file"
           accept="image/*"
           multiple
+          disabled={!isDiaryReady}
           onChange={handleFileUpload}
           className="hidden"
           id="diary-image-upload"
@@ -672,14 +693,47 @@ export default function DiaryForm({
     </section>
   )
 
-  const formContent = (
+  const formHeader = (
+    <div className="mb-6">
+      <h1 className="text-3xl font-bold text-gray-800 mb-2 font-sans">
+        {existingDiary ? '일기 수정' : '일기 작성'}
+      </h1>
+      {datePicker}
+    </div>
+  )
+
+  // 불러오지 못한 날짜는 입력 칸 대신 '다시 시도'만 보여 준다
+  const loadFailedContent = (
     <>
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold text-gray-800 mb-2 font-sans">
-          {existingDiary ? '일기 수정' : '일기 작성'}
-        </h1>
-        {datePicker}
+      {formHeader}
+      <div role="alert" className="rounded-lg border-2 border-red-200 bg-red-50 p-6 text-center font-sans">
+        <p className="text-base font-semibold text-red-700">일기를 불러오지 못했어요.</p>
+        <p className="mt-1 text-sm text-red-700">
+          원래 일기를 덮어쓰지 않도록 저장을 막아 두었어요. 연결을 확인하고 다시 시도해 주세요.
+        </p>
+        <div className="mt-4 flex justify-center gap-3">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-6 py-2 border-2 border-green-200 rounded-lg bg-white text-gray-700 hover:bg-green-50 transition-colors text-base font-medium"
+          >
+            취소
+          </button>
+          <button
+            type="button"
+            onClick={loadExistingDiary}
+            className="px-6 py-2 bg-green-400 text-white rounded-lg hover:bg-green-500 transition-colors text-base font-medium"
+          >
+            다시 시도
+          </button>
+        </div>
       </div>
+    </>
+  )
+
+  const formContent = isLoadFailed ? loadFailedContent : (
+    <>
+      {formHeader}
 
       <div className="space-y-5">
         <div>
@@ -702,7 +756,8 @@ export default function DiaryForm({
             value={content}
             onChange={(e) => setContent(e.target.value)}
             onPaste={handlePaste}
-            placeholder="오늘 하루를 기록해보세요..."
+            disabled={!isDiaryReady}
+            placeholder={isDiaryReady ? '오늘 하루를 기록해보세요...' : '일기를 불러오는 중...'}
             className="w-full h-72 p-4 border-2 border-green-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400 text-base bg-white font-sans resize-none"
           />
           {handwritingUrl && (
